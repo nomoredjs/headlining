@@ -5,7 +5,7 @@ import path from "node:path";
 import { cache } from "react";
 import seedRoster from "../../data/seed/artists.json";
 import { computeOverall } from "./scoring";
-import type { Artist, ArtistBundle, ArtistScore, AudienceStat, Gig, RankedArtist, Release, TopTrack } from "./types";
+import type { Artist, ArtistBundle, ArtistScore, Axis, AudienceStat, Gig, RankedArtist, Release, TopTrack } from "./types";
 
 // Supabase when it is configured, otherwise the JSON snapshot in data/snapshot. A fresh
 // clone has neither, so it shows the starting roster with its hand scores and no gigs.
@@ -51,10 +51,12 @@ function rosterFromSeed(): [Artist[], ArtistScore[]] {
     spotify_monthly_listeners: null, spotify_id: null, total_streams: null, soundcloud_followers: null,
     is_touring: null, grammy: null, aria: null, wikipedia_slug: null,
   };
+  // Artists added without a full set of hand scores only appear once their data is in.
+  const rated = seedRoster.flatMap((a) => (a.scores && "festival" in a.scores ? [{ ...a, scores: a.scores as Record<Axis, number> }] : []));
   return [
-    seedRoster.map(({ slug, name, origin, genres, djmag_2025_position, songkick_id }) =>
+    rated.map(({ slug, name, origin, genres, djmag_2025_position, songkick_id }) =>
       ({ ...blank, id: slug, slug, name, origin, genres, djmag_2025_position, songkick_id })),
-    seedRoster.map((a) => {
+    rated.map((a) => {
       const { overall, raw } = computeOverall(a.scores);
       return {
         ...a.scores, artist_id: a.slug, scored_at: "1970-01-01", overall, raw_overall: raw,

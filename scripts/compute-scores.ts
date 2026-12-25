@@ -6,6 +6,8 @@ import {
   collectInputs, DEFAULT_FESTIVAL_SCORE, DEFAULT_VENUE_SCORE, fold, nextTrajectory, referenceLookup, sameAxes, scoreAxes,
   type AxisScores, type ScoringContext,
 } from "../src/lib/axis-scores";
+import roster from "../data/seed/artists.json";
+import { authoritySignals, fitAuthority } from "../src/lib/authority";
 import { computeOverall } from "../src/lib/scoring";
 import { AXES, type Artist, type ArtistScore, type Gig, type Release } from "../src/lib/types";
 import { getSupabase, getTargets, selectAll } from "./lib/supabase";
@@ -40,18 +42,48 @@ async function main() {
     ratingOf: (name) => ratings.get(fold(name)) ?? null,
   };
 
+  // Scene Authority by hand: from the database if it was ever set there, else from the seed file.
+  const fromFile = new Map(roster.map((a) => [a.slug, a.scores?.scene_authority]));
+  const handAuthority = (a: Pick<Artist, "id" | "slug">): number | undefined => {
+    const latest = history.get(a.id)?.at(-1);
+    const byHand = latest && (latest.axis_sources?.scene_authority ?? "seed") === "seed";
+    return byHand ? latest.scene_authority : fromFile.get(a.slug);
+  };
+  const gigsOf = (id: string) => selectAll<Gig>("gigs", "*", { artist_id: id });
+  const fullyRated = artists.filter((a) => seedOf(a.id));
+  const signalCtx = {
+    venueScore: ctx.venueScore, handScore: new Map(fullyRated.map((a) => [fold(a.name), handAuthority(a)!])),
+  };
+  let estimate: ReturnType<typeof fitAuthority> | undefined;
+  if (targets.some((t) => handAuthority(t) === undefined)) {
+    const known = await Promise.all(fullyRated.map(async (a) => ({
+      signals: authoritySignals(a.name, await gigsOf(a.id), today, signalCtx), score: handAuthority(a)!,
+    })));
+    estimate = fitAuthority(known.flatMap(({ signals, score }) => (signals ? [{ signals, score }] : [])));
+  }
+  const middle = (xs: number[]) => xs.sort((a, b) => a - b)[Math.floor(xs.length / 2)];
+  const typical = Object.fromEntries(AXES.map((axis) => [axis, middle(fullyRated.map((a) => seedOf(a.id)![axis]))]));
+
   for (const { id, slug } of targets) {
     const artist = artists.find((a) => a.id === id)!;
-    const gigs = await selectAll<Gig>("gigs", "*", { artist_id: id });
+    const gigs = await gigsOf(id);
     const releases = await selectAll<Release>("releases", "*", { artist_id: id });
     const past = history.get(id) ?? [];
     const latest = past.at(-1);
 
     const inputs = collectInputs(artist, gigs, releases, ctx);
     const inactive = inputs.idle > 0;
+    const authority = handAuthority(artist);
     const { scores, sources } = scoreAxes(inputs, {
-      ...seedOf(id), ...(latest && { scene_authority: latest.scene_authority }),
-    });
+      ...seedOf(id), ...(authority !== undefined && { scene_authority: authority }),
+    }, typical);
+    if (authority === undefined) {
+      const signals = authoritySignals(artist.name, gigs, today, signalCtx);
+      if (signals && estimate) {
+        scores.scene_authority = estimate(signals);
+        sources.scene_authority = "computed";
+      }
+    }
     const missing = AXES.filter((axis) => scores[axis] === undefined);
     if (missing.length) {
       console.log(`${slug}: skipped, no data and no hand score for ${missing.join(", ")}`);
@@ -70,7 +102,7 @@ async function main() {
       yearsActive: firstGig ? Number(today.slice(0, 4)) - Number(firstGig.slice(0, 4)) : 0,
     }, past, today, latest?.trajectory ?? null);
 
-    const line = AXES.map((axis) => `${axis.slice(0, 4)} ${axes[axis]}${sources[axis] === "seed" ? "*" : ""}`).join("  ");
+    const line = AXES.map((axis) => `${axis.slice(0, 4)} ${axes[axis]}${{ seed: "*", typical: "?", computed: "" }[sources[axis]!]}`).join("  ");
     console.log(`${slug.padEnd(22)} ${String(latest?.overall ?? "-").padStart(3)} -> ${overall}  ${line}${inactive ? "  INACTIVE" : ""}`);
 
     const unchanged = latest?.source === "computed" && sameAxes(latest, axes) && latest.trajectory === trajectory &&
@@ -79,7 +111,7 @@ async function main() {
     if (dryRun || unchanged) continue;
 
     const row = {
-      artist_id: id, ...axes, axis_sources: sources, trajectory, inactive, note: latest?.note ?? null,
+      artist_id: id, ...axes, axis_sources: sources, trajectory, inactive, note: latest?.note ?? roster.find((a) => a.slug === slug)?.note ?? null,
       source: "computed", scored_at: new Date().toISOString(),
     };
     const sameDay = latest?.source === "computed" && new Date(latest.scored_at).toISOString().slice(0, 10) === today;
@@ -87,7 +119,7 @@ async function main() {
     const { error } = sameDay ? await table.update(row).eq("id", latest.id) : await table.insert(row);
     if (error) throw new Error(`${slug}: ${error.message}`);
   }
-  console.log("* = hand score carried over");
+  console.log("* = hand score carried over, ? = no data, so the middle of the hand scores");
 }
 
 main().catch((err) => {

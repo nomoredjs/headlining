@@ -34,6 +34,9 @@ export const AXES = [
 ] as const;
 export type Axis = (typeof AXES)[number];
 
+/** seed: by hand. computed: from data. typical: no data, so the middle of the hand scores. */
+export type AxisSource = "seed" | "computed" | "typical";
+
 export interface ArtistScore extends Record<Axis, number> {
   artist_id: string;
   scored_at: string;
@@ -44,7 +47,7 @@ export interface ArtistScore extends Record<Axis, number> {
   inactive?: boolean;
   note: string | null;
   source: string | null;
-  axis_sources: Partial<Record<Axis, "seed" | "computed">> | null;
+  axis_sources: Partial<Record<Axis, AxisSource>> | null;
 }
 
 export interface Gig {

@@ -84,5 +84,9 @@ export const parseSongkickFollowers = (html: string): number | null =>
 
 const fold = (s: string) => s.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]/g, "");
 
-/** Whether a page names the artist we asked for, so a wrong ID is never stored. */
-export const sameArtist = (a: string, b: string): boolean => fold(a) !== "" && fold(a) === fold(b);
+/**
+ * Whether a page names the artist we asked for, so a wrong ID is never stored. Some add a note
+ * after their own name, like "KETTAMA (G-TOWN FOREVER)".
+ */
+export const sameArtist = (page: string, artist: string): boolean =>
+  fold(artist) !== "" && [page, page.replace(/\s*\([^)]*\)\s*$/, "")].some((p) => fold(p) === fold(artist));

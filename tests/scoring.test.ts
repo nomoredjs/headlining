@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import seed from "../data/seed/artists.json";
 import { computeOverall } from "@/lib/scoring";
+import type { AxisScores } from "@/lib/axis-scores";
 
-const overall = (slug: string) => computeOverall(seed.find((a) => a.slug === slug)!.scores).overall;
+const scoresOf = (slug: string) => seed.find((a) => a.slug === slug)!.scores as AxisScores;
+const overall = (slug: string) => computeOverall(scoresOf(slug)).overall;
 
 describe("computeOverall", () => {
   it("keeps elite specialists above the floor", () => {
@@ -10,8 +12,7 @@ describe("computeOverall", () => {
     expect(overall("vtss")).toBe(78);
   });
   it("drops the floor for inactive artists", () => {
-    const { scores } = seed.find((a) => a.slug === "ricardo-villalobos")!;
-    expect(computeOverall(scores, true)).toEqual({ raw: 74, overall: 74 });
+    expect(computeOverall(scoresOf("ricardo-villalobos"), true)).toEqual({ raw: 74, overall: 74 });
   });
   it("matches the weighted score when no floor applies", () => {
     expect(overall("dom-dolla")).toBe(88);

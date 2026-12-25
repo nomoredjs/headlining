@@ -15,9 +15,10 @@ async function main() {
 
   const ids = new Map((await selectAll<{ id: string; slug: string }>("artists", "id,slug")).map((a) => [a.slug, a.id]));
   const scored = new Set((await selectAll<{ artist_id: string }>("artist_scores", "artist_id")).map((s) => s.artist_id));
+  // Artists without a full set of hand scores get theirs from compute-scores.
   const rows = artists.flatMap((a) => {
     const artist_id = ids.get(a.slug)!;
-    return scored.has(artist_id) ? [] : [{
+    return scored.has(artist_id) || !a.scores || !("festival" in a.scores) ? [] : [{
       artist_id, ...a.scores, trajectory: a.trajectory, note: a.note, source: "seed",
       axis_sources: Object.fromEntries(Object.keys(a.scores).map((k) => [k, "seed"])),
     }];

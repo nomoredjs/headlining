@@ -3,7 +3,7 @@
 import { foldName, recordPerformers, resolveSongkickId, saveDirectory } from "./lib/artist-directory";
 import { inferBilling, inferGigType } from "./lib/gig-utils";
 import { fetchText } from "./lib/http";
-import { hasNextPage, pageArtist, parseEvents, type SongkickEvent } from "./lib/songkick";
+import { currentName, hasNextPage, pageArtist, parseEvents, type SongkickEvent } from "./lib/songkick";
 import { getSupabase, getTargets, selectAll, upsertAll, type ScriptArtist } from "./lib/supabase";
 import type { Gig } from "../src/lib/types";
 import closures from "../data/seed/closures.json";
@@ -19,7 +19,7 @@ async function fetchAll(id: string, name: string): Promise<SongkickEvent[]> {
     for (let page = 1; page <= MAX_PAGES; page++) {
       const html = await fetchText(`${base}/${section}?page=${page}`);
       const owner = section === "gigography" && page === 1 ? pageArtist(html) : null;
-      if (owner && foldName(owner) !== foldName(name)) throw new Error(`Songkick ${id} is ${owner}, not ${name}`);
+      if (owner && foldName(currentName(id, owner)) !== foldName(name)) throw new Error(`Songkick ${id} is ${owner}, not ${name}`);
       const found = parseEvents(html);
       for (const e of found) events.set(e.id, e);
       console.log(`  ${section} page ${page}: ${found.length} events`);

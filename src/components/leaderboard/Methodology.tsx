@@ -13,11 +13,12 @@ function provenance(artists: RankedArtist[]) {
     computed: some.map((axis) => `${AXIS_LABELS[axis].full} (${computed(axis)} of ${artists.length} artists)`).join(", "),
     seeded: names(none),
     allSeeded: some.length === 0,
+    typical: artists.filter((a) => Object.values(a.score.axis_sources ?? {}).includes("typical")).length,
   };
 }
 
 export function Methodology({ artists }: { artists: RankedArtist[] }) {
-  const { computed, seeded, allSeeded } = provenance(artists);
+  const { computed, seeded, allSeeded, typical } = provenance(artists);
   return (
     <div className="mt-8 rounded-lg border border-border bg-surface p-4">
       <h3 className="mb-2 font-mono text-xs uppercase tracking-[0.1em] text-text">Methodology</h3>
@@ -38,6 +39,14 @@ export function Methodology({ artists }: { artists: RankedArtist[] }) {
             ? "All eight axes are currently scored by hand."
             : `Computed from collected data: ${computed}. The rest are scored by hand${seeded ? `, including every artist's ${seeded}` : ""}.`}
         </p>
+        {!allSeeded && (
+          <p>
+            Scene Authority was scored by hand for the first artists. For later ones it is an estimate learned from
+            those scores: how long they have been playing, how credible the clubs are, how much of their schedule is
+            clubs, and who shares their lineups. Tested on the hand-scored artists, it lands about 5 points off on
+            average.{typical > 0 && ` ${typical} ${typical === 1 ? "artist has" : "artists have"} an axis with no data yet, filled with the middle score.`}
+          </p>
+        )}
         <p>
           Sources: Songkick for gig history, 19hz.info and the clubs themselves for nights it misses, Wikipedia for discographies and awards, kworb.net for Spotify
           numbers, DJ Mag Top 100 DJs 2025 for poll position. Editorial notes and trajectory badges are

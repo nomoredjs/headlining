@@ -1,6 +1,6 @@
 # headlin.ing
 
-Basketball-Reference for electronic music: every gig, festival and release for 35 DJs, scored on eight axes.
+Basketball-Reference for electronic music: every gig, festival and release for 75 DJs, scored on eight axes.
 
 ## Run it
 
@@ -11,7 +11,7 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:3000. A fresh clone shows the 35 artists with their starting scores and no gigs. For the full site without a database, unzip the data bundle into this folder (it fills `data/snapshot`) and restart.
+Open http://localhost:3000. A fresh clone shows the 35 original artists with their starting scores and no gigs. For the full site without a database, unzip the data bundle into this folder (it fills `data/snapshot`) and restart.
 
 The bundle isn't in git: this repo is public and the gig data belongs to Songkick.
 
@@ -36,7 +36,7 @@ npm run pipeline -- --all        # everyone, takes over an hour
 npm run db:export                # update data/snapshot from the database
 ```
 
-To add an artist, add an entry to `data/seed/artists.json`, then run `npm run db:seed` and the pipeline for its slug. The Songkick ID is looked up for you. If the name is ambiguous the lookup refuses to guess, and you can set `songkick_id` in the entry yourself. For streaming numbers, add its Spotify ID and SoundCloud name to `data/streaming-accounts.json`.
+To add an artist, add an entry to `data/seed/artists.json`, then run `npm run db:seed` and the pipeline for its slug. The Songkick ID is looked up for you. If the name is ambiguous the lookup refuses to guess, and you can set `songkick_id` in the entry yourself. For streaming numbers, add its Spotify ID and SoundCloud name to `data/streaming-accounts.json`. Hand scores are optional: set `scores` to `null` and everything is computed.
 
 | Data | Source |
 | --- | --- |
@@ -46,7 +46,8 @@ To add an artist, add an entry to `data/seed/artists.json`, then run `npm run db
 | Biography, awards, discography | Wikipedia |
 | Monthly listeners, streams, top tracks | kworb.net, or the public Spotify page for artists it doesn't list |
 | Followers | SoundCloud, Songkick |
-| Scene Authority, DJ Mag rank | Hand-entered in `data/seed/artists.json` |
+| DJ Mag rank | Hand-entered in `data/seed/artists.json` |
+| Scene Authority | Hand-entered in the same file. Artists without one get an estimate learned from those who have one (`src/lib/authority.ts`) |
 
 Scrapers wait two seconds between requests to a site and stop if it refuses them. Resident Advisor, Concert Archives, Beatport and Instagram all refuse automated access, so they aren't used.
 

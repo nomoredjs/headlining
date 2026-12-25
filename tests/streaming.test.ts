@@ -55,6 +55,7 @@ it("reads Songkick followers", () => {
 it("matches artist names across styling, and nothing else", () => {
   expect(sameArtist("⠶ Dom Dolla ⠶", "Dom Dolla")).toBe(true);
   expect(sameArtist("MichaelBibi", "Michael Bibi")).toBe(true);
+  expect(sameArtist("KETTAMA (G-TOWN FOREVER)", "KETTAMA")).toBe(true);
   expect(sameArtist("aleksander-vinter", "Deborah De Luca")).toBe(false);
   expect(sameArtist("", "Dom Dolla")).toBe(false);
 });

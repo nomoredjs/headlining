@@ -1,6 +1,6 @@
 import { normalizeCity } from "./cities";
 import { continentOf, continentOfOrigin } from "./geo";
-import { AXES, type Artist, type Axis, type Gig, type Release, type Trajectory } from "./types";
+import { AXES, type Artist, type Axis, type Gig, type Release, type AxisSource, type Trajectory } from "./types";
 
 // Turns an artist's gigs, releases and audience numbers into axis scores.
 //
@@ -257,21 +257,24 @@ export const CURVES: Record<ComputedAxis, Curve> = {
 const LIVE_AXES: Axis[] = ["festival", "club", "geographic", "connectivity"];
 const IDLE_PENALTY = 30;
 
-export interface AxisResult { scores: Partial<AxisScores>; sources: Partial<Record<Axis, "seed" | "computed">> }
+export interface AxisResult { scores: Partial<AxisScores>; sources: Partial<Record<Axis, AxisSource>> }
 
 /**
  * Songkick lists far fewer club nights in Berlin or Ibiza than shows in the US, so a low count
  * can be a gap in the data rather than in the career. Each computed axis is therefore mixed with
  * the hand score, weighted n / (n + half) by evidence. Always pass the original hand scores as
  * `seed`, never the last computed row, or repeated runs would walk away from them.
+ * An artist with no hand score is judged on data alone, and gets `typical` where there is none.
  */
-export function scoreAxes(inputs: AxisInputs, seed: Partial<AxisScores>): AxisResult {
+export function scoreAxes(inputs: AxisInputs, seed: Partial<AxisScores>, typical: Partial<AxisScores> = {}): AxisResult {
   const out: AxisResult = { scores: {}, sources: {} };
   for (const axis of AXES) {
     const prior = seed[axis] ?? null;
     const curve = axis === "scene_authority" ? null : CURVES[axis];
     const n = curve?.evidence(inputs) ?? 0;
-    if (curve && n >= curve.enough) {
+    // With no hand score to lean on, Spotify listeners alone beat a guess.
+    const spotifyOnly = axis === "social" && prior === null && Boolean(inputs.spotify);
+    if (curve && (n >= curve.enough || spotifyOnly)) {
       const weight = prior === null ? 1 : n / (n + curve.half);
       const value = weight * curve.score(inputs) + (1 - weight) * (prior ?? 0);
       out.scores[axis] = Math.round(Math.min(100, Math.max(0, value)));
@@ -279,6 +282,9 @@ export function scoreAxes(inputs: AxisInputs, seed: Partial<AxisScores>): AxisRe
     } else if (prior !== null) {
       out.scores[axis] = prior;
       out.sources[axis] = "seed";
+    } else if (typical[axis] !== undefined) {
+      out.scores[axis] = typical[axis];
+      out.sources[axis] = "typical";
     }
     const score = out.scores[axis];
     if (score !== undefined && LIVE_AXES.includes(axis)) {

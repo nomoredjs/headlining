@@ -1,11 +1,16 @@
 import * as cheerio from "cheerio";
 import misplaced from "../../data/seed/songkick-misplaced.json";
+import renames from "../../data/seed/songkick-renames.json";
 
 // Every event on a Songkick artist page carries a schema.org MusicEvent block with
 // venue, coordinates and performers. Festival rows name only the page's artist there,
 // so full festival lineups come from the festival's own page (see enrich-lineups.ts).
 
 export interface SongkickPerformer { id: string | null; name: string }
+
+/** Some artists change their name and Songkick keeps the old one. Keyed by Songkick ID. */
+export const currentName = (id: string | null, name: string): string =>
+  (id && (renames as Record<string, string>)[id]) || name;
 
 export interface SongkickEvent {
   id: string;
@@ -112,16 +117,15 @@ export function parseEvents(html: string): SongkickEvent[] {
         region: e.location?.address?.addressRegion?.trim() || null,
         country: e.location?.address?.addressCountry?.trim() || null,
         ...position(e.location?.geo),
-        performers: (e.performer ?? []).map((p) => ({
-          name: clean(p.name),
-          id: idFrom(p.sameAs),
-        })),
+        performers: (e.performer ?? []).map((p) => performer(p.name, idFrom(p.sameAs))),
         billedWith: kind === "concert" ? billedWith($(el).closest("li")) : null,
       });
     }
   });
   return [...events.values()];
 }
+
+const performer = (name: string, id: string | null): SongkickPerformer => ({ id, name: currentName(id, clean(name)) });
 
 export const hasNextPage = (html: string): boolean => cheerio.load(html)('a[rel="next"]').length > 0;
 
@@ -135,11 +139,9 @@ export interface FestivalPage { performers: SongkickPerformer[]; lat: number | n
 export function parseFestival(html: string): FestivalPage {
   const $ = cheerio.load(html);
   const event = $('script[type="application/ld+json"]').toArray().flatMap((el) => ldEvents($, el))[0];
-  const listed = $("#lineup a.artist-profile").toArray().map((el) => ({
-    name: clean($(el).find(".artist-name").text()),
-    id: idFrom($(el).attr("href")),
-  }));
-  const structured = (event?.performer ?? []).map((p) => ({ name: clean(p.name), id: idFrom(p.sameAs) }));
+  const listed = $("#lineup a.artist-profile").toArray().map((el) =>
+    performer($(el).find(".artist-name").text(), idFrom($(el).attr("href"))));
+  const structured = (event?.performer ?? []).map((p) => performer(p.name, idFrom(p.sameAs)));
   return {
     performers: (listed.length >= structured.length ? listed : structured).filter((p) => p.name),
     ...position(event?.location?.geo),

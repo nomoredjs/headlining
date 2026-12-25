@@ -1,5 +1,8 @@
 {
   "bonobo": { "before": "1999-01-01" },
+  "jamie-jones": { "before": "2000-01-01" },
+  "beltran": { "before": "2012-01-01" },
+  "josh-baker": { "before": "2012-01-01" },
   "black-coffee": {
     "venues": ["Penn State Arts Crawl 2011", "Flood City Music Festival 2011", "James Street Gastropub & Speakeasy",
       "Club Café", "Hard Rock Café - Hong Kong", "Mango's", "The Brewery Tap", "The Victoria", "The Macbeth",

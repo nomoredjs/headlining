@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { hasNextPage, pageArtist, parseEvents, parseFestival, position } from "../scripts/lib/songkick";
+import { currentName, hasNextPage, pageArtist, parseEvents, parseFestival, position } from "../scripts/lib/songkick";
 import { keepEnriched, toGig, wasShut } from "../scripts/scrape-songkick";
 
 // Rows cut from real Songkick pages, saved December 2026.
@@ -87,4 +87,10 @@ describe("shows at a venue that was shut", () => {
     expect(wasShut({ venue: "Amnesia Ibiza", date: "2021-10-23" })).toBe(false);
     expect(wasShut({ venue: "Cova Santa", date: "2021-07-15" })).toBe(false);
   });
+});
+
+it("uses an artist's current name when Songkick keeps the old one", () => {
+  expect(currentName("8941849", "Chris Stussy")).toBe("Chris Stassy");
+  expect(currentName("1", "Dom Dolla")).toBe("Dom Dolla");
+  expect(currentName(null, "Dom Dolla")).toBe("Dom Dolla");
 });
