@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import festivals from "../data/seed/festival-credibility.json";
 import venues from "../data/seed/venue-credibility.json";
 import {
-  collectInputs, CURVES, idleness, nextTrajectory, referenceLookup, scoreAxes,
-  type AxisInputs, type ScoreGig, type ScoringContext,
+  billmates, calibrateAxes, collectSignals, idleness, MEASURED, nextTrajectory, referenceLookup, scoreAxes, streamingScore,
+  type ArtistSignals, type AxisScores, type ScoreGig, type ScoringContext,
 } from "@/lib/axis-scores";
 import { continentOf, continentOfOrigin } from "@/lib/geo";
 
@@ -39,89 +39,107 @@ describe("geo", () => {
   });
 });
 
+const today = "2026-12-25";
 const ctx: ScoringContext = {
-  today: "2026-12-25",
-  venueScore: (name, city) => venue(name, city) ?? 50,
-  festivalScore: (name) => festival(name) ?? 60,
-  ratingOf: (name) => (name === "Tracked" ? 80 : null),
+  today, venueScore: venue, festivalScore: festival, tracked: new Set(["me", "tracked", "another"]),
 };
-const artist = { name: "Me", origin: "UK", instagram_followers: null, soundcloud_followers: null, spotify_monthly_listeners: null, total_streams: null };
+const artist = {
+  name: "Me", origin: "UK", songkick_followers: 50_000, soundcloud_followers: 200_000,
+  spotify_monthly_listeners: 2_000_000, total_streams: null,
+};
 const gig = (g: Partial<ScoreGig>): ScoreGig => ({
   date: "2026-06-01", venue_name: "Fabric", venue_city: "London", venue_country: "UK", event_name: null,
-  billing_position: null, gig_type: "club", co_artists: [], ...g,
+  gig_type: "club", lineup_position: null, lineup_size: null, co_artists: [], ...g,
 });
+const times = (n: number, g: Partial<ScoreGig>) => Array.from({ length: n }, (_, i) =>
+  gig({ ...g, venue_name: g.venue_name ?? `Room ${i}` }));
+const signals = (gigs: ScoreGig[]) => collectSignals(artist, gigs, [], ctx).axes;
 
-describe("collectInputs", () => {
-  it("ignores future gigs and unknown billing", () => {
-    const i = collectInputs(artist, [
-      gig({ date: "2027-01-01" }),
-      gig({ gig_type: "festival", event_name: "Coachella 2026", billing_position: null }),
-      gig({ gig_type: "festival", event_name: "Coachella 2026", billing_position: "headliner" }),
-    ], [], ctx);
-    expect(i.gigs).toBe(2);
-    const unknown = collectInputs(artist, [gig({ gig_type: "festival" })], [], ctx).festivalHeadlinerPct;
-    expect(unknown).toBe(0.5);
-    expect(i.festivalHeadlinerPct).toBeGreaterThan(unknown);
-  });
-  it("finds residencies, travel and distinct co-artists", () => {
-    const i = collectInputs(artist, [
-      gig({ date: "2025-01-01", co_artists: ["Tracked", "Me"] }), gig({ date: "2025-02-01", co_artists: ["TRACKED", "Other"] }),
-      gig({ date: "2025-03-01" }), gig({ venue_country: "Brazil" }),
-    ], [], ctx);
-    expect(i).toMatchObject({ residencies: 1, countries: 2, continents: 2, awayPct: 0.25, lineups: 2, coArtists: 2 });
+describe("billmates", () => {
+  it("counts both halves of a b2b, once, and not the artist", () => {
+    expect(billmates({ co_artists: ["Me b2b Other", "OTHER", "Third"] }, "me")).toEqual(["other", "third"]);
   });
 });
 
-const base: AxisInputs = {
-  gigs: 200, festivalGigs: 60, festivalsPerYear: 10, festivalCredibility: 70, festivalHeadlinerPct: 0.4, festivalMomentum: 0.5,
-  clubGigs: 120, clubCredibility: 60, clubVenues: 70, residencies: 2, countries: 20, continents: 4, countryEntropy: 2, awayPct: 0.4,
-  lineups: 80, coArtists: 200, b2bs: 1, collaborators: 5, coArtistRating: 80, releases: 30, releasesPerYear: 3,
-  chartingReleases: 4, releaseLabels: 5, instagram: 500_000, soundcloud: 300_000, spotify: 1_000_000, totalStreams: 100_000_000, idle: 0,
-};
-
-describe("curves", () => {
-  it("never fall when any input rises, and stay within 0-100", () => {
-    for (const [axis, curve] of Object.entries(CURVES)) {
-      for (const key of (Object.keys(base) as (keyof AxisInputs)[]).filter((k) => k !== "idle")) {
-        const unit = key === "awayPct" || key === "festivalHeadlinerPct" || key === "festivalMomentum";
-        const steps = [0.3, 0.7, 1, 1.2].map((m) => curve.score({ ...base, [key]: unit ? Math.min(1, m) : base[key]! * m }));
-        for (let s = 1; s < steps.length; s++) expect(steps[s], `${axis}/${key}`).toBeGreaterThanOrEqual(steps[s - 1]);
-        expect(Math.max(...steps)).toBeLessThanOrEqual(100);
-      }
-    }
+describe("collectSignals", () => {
+  it("says nothing without enough shows, and ignores the future", () => {
+    expect(signals(times(9, {})).club).toBeNull();
+    expect(signals([...times(9, {}), ...times(5, { date: "2027-01-01" })]).club).toBeNull();
+    expect(signals(times(10, {})).club).not.toBeNull();
   });
-  it("follow the documented listener benchmarks", () => {
-    const at = (spotify: number) => CURVES.streaming.score({ ...base, spotify, totalStreams: null });
-    expect(at(9_000_000)).toBeGreaterThan(90);
-    expect(Math.abs(at(5_600_000) - 85)).toBeLessThan(2);
-    expect(Math.abs(at(2_000_000) - 72)).toBeLessThan(2);
-    expect(Math.abs(at(400_000) - 52)).toBeLessThan(2);
+  it("counts a recent festival for more than an old one", () => {
+    const at = (date: string) => signals(times(20, { gig_type: "festival", date })).festival!.appearances!;
+    expect(at("2026-06-01")).toBeGreaterThan(at("2020-06-01"));
+  });
+  it("counts every night of a season in a good room as residency, and three rooms as none", () => {
+    const nights = (n: number, venue_name?: string) =>
+      signals([...times(10, { venue_name: undefined }), ...times(n, venue_name ? { venue_name, venue_city: "Ibiza" } : {})]).club!.residencies!;
+    expect(nights(10, "Hï Ibiza")).toBeGreaterThan(nights(3, "Hï Ibiza"));
+    expect(nights(3, "Hï Ibiza")).toBeGreaterThan(0);
+    expect(nights(3)).toBe(0);
+  });
+  it("doesn't mark down a room nobody has rated", () => {
+    const good = times(10, { venue_name: "Fabric" });
+    expect(signals([...good, ...times(30, {})]).club!.rooms).toBe(signals(good).club!.rooms);
+  });
+  it("gives a shared club night more weight than a crowded festival", () => {
+    const crowd = Array.from({ length: 200 }, (_, i) => `Act ${i}`);
+    const met = (co_artists: string[]) => signals(times(10, { date: "2020-01-01", co_artists })).connectivity!.tracked!;
+    expect(met(["Tracked"])).toBeGreaterThan(met(["Tracked", ...crowd]));
   });
 });
+
+// A made-up field of artists, from quiet to busy, with hand scores to match.
+const field = Array.from({ length: 12 }, (_, n) => {
+  const axes = Object.fromEntries(MEASURED.map((axis) => [axis, null])) as ArtistSignals["axes"];
+  const all = collectSignals({ ...artist, songkick_followers: 1000 * 2 ** n, soundcloud_followers: 2000 * 2 ** n }, [
+    ...times(20 + 8 * n, { date: "2026-01-01", co_artists: ["Tracked", `Act ${n}`] }),
+    ...times(3 + n, { venue_name: "Hï Ibiza", venue_city: "Ibiza", venue_country: "Spain" }),
+    ...Array.from({ length: 5 + 2 * n }, (_, i) => gig({
+      gig_type: "festival", venue_country: ["Brazil", "Japan", "US", "France"][i % 4], lineup_size: 40, lineup_position: 30 - 2 * n })),
+  ], Array.from({ length: 5 + n }, (_, i) => ({
+    release_type: i % 2 ? "album" : "single", release_year: 2025, label: "L", collaborators: [`C${i}`],
+    chart_positions: {}, awards: [], certifications: [],
+  })), ctx);
+  const hand = Object.fromEntries(["festival", "club", "social", "streaming", "releases", "geographic", "connectivity",
+    "scene_authority"].map((axis) => [axis, 65 + 2 * n])) as AxisScores;
+  return { signals: { ...all, axes: { ...axes, ...all.axes } }, hand };
+});
+const scales = calibrateAxes(field);
+const score = (s: ArtistSignals, hand: Partial<AxisScores> = {}, typical: Partial<AxisScores> = {}) => scoreAxes(s, scales, hand, typical);
 
 describe("scoreAxes", () => {
-  const seed = { festival: 90, club: 95, social: 45, streaming: 35, releases: 80, geographic: 78, connectivity: 82, scene_authority: 98 };
-  it("keeps the hand score, marked seed, when there isn't enough data", () => {
-    const { scores, sources } = scoreAxes({ ...base, festivalGigs: 1, instagram: null, soundcloud: null, spotify: null }, seed);
-    expect(scores).toMatchObject({ festival: 90, social: 45, streaming: 35, scene_authority: 98 });
-    expect(sources).toMatchObject({ festival: "seed", streaming: "seed", club: "computed", scene_authority: "seed" });
+  it("ranks a busier artist higher on every measured axis, on the scale of the hand scores", () => {
+    const [low, high] = [field[1], field[10]].map((f) => score({ ...f.signals, shows: 200 }).scores);
+    for (const axis of MEASURED) {
+      expect(high[axis], axis).toBeGreaterThan(low[axis]!);
+      expect(low[axis]).toBeGreaterThan(50);
+      expect(high[axis]).toBeLessThanOrEqual(100);
+    }
   });
-  it("doesn't build the social score from Spotify alone", () => {
-    const followers = { ...base, instagram: null, soundcloud: null };
-    expect(scoreAxes(followers, seed).sources.social).toBe("seed");
-    expect(scoreAxes({ ...followers, soundcloud: 300_000 }, seed).sources.social).toBe("computed");
+  it("treats everyone alike: a hand score doesn't move an axis with full data", () => {
+    const s = { ...field[5].signals, shows: 200 };
+    expect(score(s, { club: 99, festival: 40 }).scores).toEqual(score(s).scores);
   });
-  it("trusts thin data less", () => {
-    const gap = (clubGigs: number) => {
-      const i = { ...base, clubGigs };
-      return Math.abs(scoreAxes(i, { club: 100 }).scores.club! - 100) / (100 - CURVES.club.score(i));
-    };
-    expect(gap(12)).toBeLessThan(0.2);
-    expect(gap(600)).toBeGreaterThan(0.6);
+  it("leans on the hand score when most shows are missing from the source", () => {
+    const s = field[5].signals;
+    const own = score({ ...s, shows: 100 }, { club: 99 }).scores.club!;
+    const thin = score({ ...s, shows: 30 }, { club: 99 }).scores.club!;
+    expect(thin).toBeGreaterThan(own);
+    expect(thin).toBeLessThan(99);
   });
-  it("leaves an axis out when it has neither data nor a hand score", () => {
-    expect(scoreAxes(base, {}).scores.scene_authority).toBeUndefined();
-    expect(scoreAxes(base, {}).scores.club).toBe(Math.round(CURVES.club.score(base)));
+  it("falls back to the hand score, then a typical one, and says so", () => {
+    const empty: ArtistSignals = { ...field[5].signals, spotify: null, axes: { ...field[5].signals.axes, releases: null } };
+    const { scores, sources } = score(empty, { streaming: 35 }, { streaming: 72, releases: 75 });
+    expect(scores).toMatchObject({ streaming: 35, releases: 75 });
+    expect(sources).toMatchObject({ streaming: "seed", releases: "typical", club: "computed" });
+    expect(score(empty).scores.releases).toBeUndefined();
+  });
+  it("follows the documented listener benchmarks", () => {
+    expect(streamingScore(9_000_000, null)).toBeGreaterThan(90);
+    expect(Math.abs(streamingScore(5_600_000, null) - 85)).toBeLessThan(2);
+    expect(Math.abs(streamingScore(2_000_000, null) - 72)).toBeLessThan(2);
+    expect(Math.abs(streamingScore(400_000, null) - 52)).toBeLessThan(2);
   });
 });
 
@@ -135,10 +153,9 @@ describe("inactive artists", () => {
     expect(idleness(on("2020-01-01", "2024-09-20"), "2026-12-25")).toBe(1);
   });
   it("lose points only on the axes live shows earn", () => {
-    const seed = { scene_authority: 94 };
-    const [active, idle] = [0, 1].map((n) => scoreAxes({ ...base, idle: n }, seed).scores);
-    for (const axis of ["festival", "club", "geographic", "connectivity"] as const) expect(idle[axis]).toBe(active[axis]! - 30);
-    for (const axis of ["social", "streaming", "releases", "scene_authority"] as const) expect(idle[axis]).toBe(active[axis]);
+    const [active, idle] = [0, 1].map((n) => score({ ...field[6].signals, shows: 200, idle: n }).scores);
+    for (const axis of ["festival", "club", "geographic", "connectivity"] as const) expect(active[axis]! - idle[axis]!).toBe(30);
+    for (const axis of ["social", "streaming", "releases"] as const) expect(idle[axis]).toBe(active[axis]);
   });
 });
 

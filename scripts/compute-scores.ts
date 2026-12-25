@@ -1,88 +1,85 @@
-// Scores artists from their stored gigs, releases and audience numbers (curves in
-// src/lib/axis-scores.ts). Each run that changes something adds a row, so history builds up;
+// Scores artists from their stored gigs, releases and audience numbers (formulas in
+// src/lib/axis-scores.ts and authority.ts). Each run that changes something adds a row, so history builds up;
 // a second run on the same day updates that day's row.
 //   npx tsx --env-file=.env.local scripts/compute-scores.ts dom-dolla | --all [--dry-run]
 import {
-  collectInputs, DEFAULT_FESTIVAL_SCORE, DEFAULT_VENUE_SCORE, fold, nextTrajectory, referenceLookup, sameAxes, scoreAxes,
+  calibrateAxes, collectSignals, fold, nextTrajectory, referenceLookup, sameAxes, scoreAxes,
   type AxisScores, type ScoringContext,
 } from "../src/lib/axis-scores";
-import roster from "../data/seed/artists.json";
-import { authoritySignals, fitAuthority } from "../src/lib/authority";
+import { labelKey, sceneAuthority } from "../src/lib/authority";
 import { computeOverall } from "../src/lib/scoring";
-import { AXES, type Artist, type ArtistScore, type Gig, type Release } from "../src/lib/types";
+import { AXES, type Artist, type ArtistScore, type AudienceStat, type Gig, type Release } from "../src/lib/types";
+import roster from "../data/seed/artists.json";
 import { getSupabase, getTargets, selectAll } from "./lib/supabase";
 
 type ScoreRow = ArtistScore & { id: string };
+
+const groupBy = <T extends { artist_id: string }>(rows: T[]): Map<string, T[]> => {
+  const out = new Map<string, T[]>();
+  for (const r of rows) out.set(r.artist_id, [...(out.get(r.artist_id) ?? []), r]);
+  return out;
+};
 
 async function main() {
   const dryRun = process.argv.includes("--dry-run");
   const today = new Date().toISOString().slice(0, 10);
   const targets = await getTargets();
-  const [artists, rows, venues, festivals] = await Promise.all([
+  // Even one artist is scored against everyone: the scale and the lineup graph need them all.
+  const [artists, rows, venues, festivals, labels, releaseRows, audienceRows] = await Promise.all([
     selectAll<Artist>("artists"),
     selectAll<ScoreRow>("artist_scores"),
     selectAll<{ venue_name: string; score: number; city: string | null }>("venue_credibility", "*", {}, "venue_name"),
     selectAll<{ festival_name: string; score: number }>("festival_credibility", "*", {}, "festival_name"),
+    selectAll<{ name: string; label_tier: string | null; owner_artist_id: string | null }>("labels"),
+    selectAll<Release>("releases"),
+    selectAll<AudienceStat>("audience_stats"),
   ]);
   if (!venues.length || !festivals.length) throw new Error("Reference tables are empty. Run npm run db:seed first.");
 
-  const history = new Map<string, ScoreRow[]>();
-  for (const r of rows) history.set(r.artist_id, [...(history.get(r.artist_id) ?? []), r]);
+  const history = groupBy(rows);
   for (const list of history.values()) list.sort((a, b) => Date.parse(a.scored_at) - Date.parse(b.scored_at));
   const seedOf = (artistId: string) => history.get(artistId)?.find((r) => r.source === "seed");
+  const fromFile = new Map(roster.map((a) => [a.slug, a]));
 
-  // Co-artists are rated by their hand score so that one run can't feed into the next.
-  const ratings = new Map(artists.map((a) => [fold(a.name), seedOf(a.id)?.overall ?? null]));
   const venueScore = referenceLookup(venues.map((v) => ({ ...v, name: v.venue_name })));
   const festivalScore = referenceLookup(festivals.map((f) => ({ ...f, name: f.festival_name })));
-  const ctx: ScoringContext = {
-    today,
-    venueScore: (name, city) => venueScore(name, city) ?? DEFAULT_VENUE_SCORE,
-    festivalScore: (name) => festivalScore(name) ?? DEFAULT_FESTIVAL_SCORE,
-    ratingOf: (name) => ratings.get(fold(name)) ?? null,
-  };
+  const ctx: ScoringContext = { today, venueScore, festivalScore, tracked: new Set(artists.map((a) => fold(a.name))) };
 
-  // Scene Authority by hand: from the database if it was ever set there, else from the seed file.
-  const fromFile = new Map(roster.map((a) => [a.slug, a.scores?.scene_authority]));
-  const handAuthority = (a: Pick<Artist, "id" | "slug">): number | undefined => {
-    const latest = history.get(a.id)?.at(-1);
-    const byHand = latest && (latest.axis_sources?.scene_authority ?? "seed") === "seed";
-    return byHand ? latest.scene_authority : fromFile.get(a.slug);
-  };
-  const gigsOf = (id: string) => selectAll<Gig>("gigs", "*", { artist_id: id });
-  const fullyRated = artists.filter((a) => seedOf(a.id));
-  const signalCtx = {
-    venueScore: ctx.venueScore, handScore: new Map(fullyRated.map((a) => [fold(a.name), handAuthority(a)!])),
-  };
-  let estimate: ReturnType<typeof fitAuthority> | undefined;
-  if (targets.some((t) => handAuthority(t) === undefined)) {
-    const known = await Promise.all(fullyRated.map(async (a) => ({
-      signals: authoritySignals(a.name, await gigsOf(a.id), today, signalCtx), score: handAuthority(a)!,
-    })));
-    estimate = fitAuthority(known.flatMap(({ signals, score }) => (signals ? [{ signals, score }] : [])));
+  const releasesOf = groupBy(releaseRows);
+  const audienceOf = groupBy(audienceRows);
+  const everyone = [];
+  for (const artist of artists) {
+    const gigs = await selectAll<Gig>("gigs", "*", { artist_id: artist.id });
+    const releases = releasesOf.get(artist.id) ?? [];
+    const songkick = (audienceOf.get(artist.id) ?? []).filter((a) => a.songkick_followers)
+      .sort((a, b) => b.date.localeCompare(a.date))[0]?.songkick_followers ?? null;
+    const signals = collectSignals({ ...artist, songkick_followers: songkick }, gigs, releases, ctx);
+    const seed = seedOf(artist.id);
+    everyone.push({
+      artist, gigs, releases, signals, seed, slug: artist.slug,
+      hand: seed?.scene_authority ?? fromFile.get(artist.slug)?.scores?.scene_authority,
+      // The hand scores that set the scale. An inactive artist's describe a career that has stopped.
+      reference: Boolean(seed) && signals.idle === 0,
+      ownsLabel: labels.some((l) => l.owner_artist_id === artist.id),
+    });
   }
+  const scales = calibrateAxes(everyone.flatMap((e) => (e.reference ? [{ signals: e.signals, hand: e.seed! }] : [])));
+  const authority = sceneAuthority(everyone,
+    new Set(labels.flatMap((l) => (l.label_tier === "institution" ? [labelKey(l.name)] : []))), ctx);
+
+  const seeds = everyone.flatMap((e) => e.seed ?? []);
   const middle = (xs: number[]) => xs.sort((a, b) => a - b)[Math.floor(xs.length / 2)];
-  const typical = Object.fromEntries(AXES.map((axis) => [axis, middle(fullyRated.map((a) => seedOf(a.id)![axis]))]));
+  const typical = Object.fromEntries(AXES.map((axis) => [axis, middle(seeds.map((s) => s[axis]))]));
 
   for (const { id, slug } of targets) {
-    const artist = artists.find((a) => a.id === id)!;
-    const gigs = await gigsOf(id);
-    const releases = await selectAll<Release>("releases", "*", { artist_id: id });
+    const { artist, gigs, signals, seed } = everyone.find((e) => e.artist.id === id)!;
     const past = history.get(id) ?? [];
     const latest = past.at(-1);
-
-    const inputs = collectInputs(artist, gigs, releases, ctx);
-    const inactive = inputs.idle > 0;
-    const authority = handAuthority(artist);
-    const { scores, sources } = scoreAxes(inputs, {
-      ...seedOf(id), ...(authority !== undefined && { scene_authority: authority }),
-    }, typical);
-    if (authority === undefined) {
-      const signals = authoritySignals(artist.name, gigs, today, signalCtx);
-      if (signals && estimate) {
-        scores.scene_authority = estimate(signals);
-        sources.scene_authority = "computed";
-      }
+    const inactive = signals.idle > 0;
+    const { scores, sources } = scoreAxes(signals, scales, seed ?? {}, typical);
+    if (authority.has(artist.slug)) {
+      scores.scene_authority = authority.get(artist.slug)!;
+      sources.scene_authority = "computed";
     }
     const missing = AXES.filter((axis) => scores[axis] === undefined);
     if (missing.length) {
@@ -111,7 +108,7 @@ async function main() {
     if (dryRun || unchanged) continue;
 
     const row = {
-      artist_id: id, ...axes, axis_sources: sources, trajectory, inactive, note: latest?.note ?? roster.find((a) => a.slug === slug)?.note ?? null,
+      artist_id: id, ...axes, axis_sources: sources, trajectory, inactive, note: latest?.note ?? fromFile.get(slug)?.note ?? null,
       source: "computed", scored_at: new Date().toISOString(),
     };
     const sameDay = latest?.source === "computed" && new Date(latest.scored_at).toISOString().slice(0, 10) === today;

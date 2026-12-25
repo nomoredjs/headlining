@@ -1,77 +1,155 @@
-import type { Gig } from "./types";
-import { fold } from "./axis-scores";
+import {
+  billmates, calibrate, closeness, fade, fold, HALF_LIFE, mixSignals, toScale,
+  type ScoreArtist, type ScoreGig, type ScoreRelease, type ScoringContext, type Signals,
+} from "./axis-scores";
+import type { Artist } from "./types";
 
-// Estimates Scene Authority for artists nobody has scored by hand. A ridge regression learns
-// from the hand-scored artists each time it runs, so changing a hand score changes the rest.
-// The signals follow the spec: who shares your lineups, how long you've played, and where.
+// Scene Authority: does the underground respect you? The spec computes it from a graph.
+//
+//   company   who you share bills with more than chance would predict, and their authority
+//   labels    who else is on the labels you release on, and whether you run one
+//   years     how long you've been playing, up to 15
+//   rooms     the credibility of the clubs you play
+//
+// The spec also asks for B2B partners and editorial picks. B2Bs are only known for a few artists,
+// so they count as bills shared, and nothing collected covers editorial picks. A hand score fills
+// that gap, worth half for the artists who have one. It is also what the graph starts from.
 
-export interface AuthoritySignals { years: number; venues: number; clubShare: number; company: number }
-const KEYS = ["years", "venues", "clubShare", "company"] as const;
-/** Pulls every weight toward zero, because there are few artists to learn from. */
-const RIDGE = 4;
-/** Lineup evidence at which company counts as much as the average of all hand scores. */
-const COMPANY_HALF = 3;
-const LOW = 50;
-const HIGH = 97;
+const WEIGHTS = { company: 0.45, labels: 0.15, years: 0.25, rooms: 0.15 };
+const HAND_SHARE = 0.5;
+/**
+ * How well the formula predicts a hand score (their correlation, about 0.7). Without a hand score
+ * the best guess at it is the formula's, pulled this far toward the average.
+ */
+const AGREEMENT = 0.7;
+const FULL_CAREER = 15;
+const ROUNDS = 5;
+const CEILING = 98;
 
-type AuthorityGig = Pick<Gig, "date" | "gig_type" | "venue_name" | "venue_city" | "co_artists">;
+export interface AuthorityArtist {
+  slug: string;
+  artist: Pick<ScoreArtist, "name"> & Pick<Artist, "label" | "labels">;
+  gigs: ScoreGig[];
+  releases: Pick<ScoreRelease, "label">[];
+  ownsLabel: boolean;
+  /** Hand score, if any. */
+  hand?: number;
+  /** Whether the hand score is one of the spec's, which set the scale. */
+  reference: boolean;
+}
+
 const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
 
-export function authoritySignals(
-  name: string, gigs: AuthorityGig[], today: string,
-  ctx: { handScore: Map<string, number>; venueScore: (name: string, city: string | null) => number },
-): AuthoritySignals | null {
-  const played = gigs.filter((g) => g.date <= today);
-  if (played.length < 20) return null;
-  const clubs = played.filter((g) => g.gig_type === "club");
-  // The first 2% is skipped: one early show filed under the wrong artist shouldn't add a decade.
-  const dates = played.map((g) => g.date).sort();
-  const start = Number(dates[Math.floor(dates.length * 0.02)].slice(0, 4));
+/** "Drumcode Records" and "Drumcode" are one label. */
+export const labelKey = (name: string): string =>
+  fold(name).replace(/\b(records?|recordings?|music|label|ltd|limited|digital)\b/g, "").replace(/\s+/g, " ").trim() || fold(name);
 
-  const typical = mean([...ctx.handScore.values()]);
-  let [weight, total] = [COMPANY_HALF, COMPANY_HALF * typical];
-  for (const g of played) {
-    const others = [...new Set(g.co_artists.map(fold))].filter((n) => n !== fold(name));
-    for (const n of others) {
-      const score = ctx.handScore.get(n);
-      if (score === undefined) continue;
-      // Sharing a club night says far more than sharing a festival with 300 others.
-      weight += 1 / (others.length + 1);
-      total += score / (others.length + 1);
+type Ties = Map<string, Map<string, number>>;
+
+/** How closely each pair of tracked artists shares bills. The better documented side counts. */
+export function findTies(artists: Pick<AuthorityArtist, "slug" | "artist" | "gigs">[], today: string): Ties {
+  const slugs = new Map(artists.map((a) => [fold(a.artist.name), a.slug]));
+  const ties: Ties = new Map(artists.map((a) => [a.slug, new Map()]));
+  for (const { slug, artist, gigs } of artists) {
+    const mine = new Map<string, number>();
+    for (const g of gigs) {
+      if (g.date > today) continue;
+      const others = billmates(g, fold(artist.name));
+      const weight = fade(g.date, today, HALF_LIFE.connectivity) * closeness(others.length);
+      for (const n of others) {
+        const other = slugs.get(n);
+        if (other) mine.set(other, (mine.get(other) ?? 0) + weight);
+      }
+    }
+    for (const [other, w] of mine) {
+      const best = Math.max(w, ties.get(slug)!.get(other) ?? 0);
+      ties.get(slug)!.set(other, best);
+      ties.get(other)!.set(slug, best);
     }
   }
-  return {
-    years: Math.log(Number(today.slice(0, 4)) + 1 - start),
-    venues: mean(clubs.map((g) => ctx.venueScore(g.venue_name, g.venue_city))) || 50,
-    clubShare: clubs.length / played.length,
-    company: total / weight,
-  };
+  return ties;
 }
 
-/** Solves a small symmetric system by Gauss-Jordan elimination. */
-function solve(a: number[][], b: number[]): number[] {
-  const m = a.map((row, i) => [...row, b[i]]);
-  for (let i = 0; i < m.length; i++) {
-    for (let j = 0; j < m.length; j++) {
-      if (j === i) continue;
-      const f = m[j][i] / m[i][i];
-      for (let k = i; k <= m.length; k++) m[j][k] -= f * m[i][k];
-    }
+/**
+ * Average authority of an artist's company. Everyone plays the giant festivals with everyone, so
+ * a tie counts by how far it exceeds what two artists that busy would share by chance.
+ */
+export function companyOf(slug: string, ties: Ties, authority: Map<string, number>, typical: number): number {
+  const total = (s: string) => [...ties.get(s)!.values()].reduce((a, b) => a + b, 0);
+  const all = [...ties.keys()].reduce((sum, s) => sum + total(s), 0);
+  let [weight, value] = [1, typical];
+  for (const [other, shared] of ties.get(slug)!) {
+    const known = authority.get(other);
+    if (known === undefined) continue;
+    const chance = (total(slug) * total(other)) / all;
+    const w = ((shared + 0.5) / (chance + 0.5)) ** 2 * Math.sqrt(shared);
+    weight += w;
+    value += w * known;
   }
-  return m.map((row, i) => row[m.length] / row[i]);
+  return value / weight;
 }
 
-export function fitAuthority(known: { signals: AuthoritySignals; score: number }[]): (s: AuthoritySignals) => number {
-  const centre = KEYS.map((k) => mean(known.map((x) => x.signals[k])));
-  const spread = KEYS.map((k, i) => Math.sqrt(mean(known.map((x) => (x.signals[k] - centre[i]) ** 2))) || 1);
-  const typical = mean(known.map((x) => x.score));
-  const scale = (s: AuthoritySignals) => KEYS.map((k, i) => (s[k] - centre[i]) / spread[i]);
-  const rows = known.map((x) => scale(x.signals));
-  const weights = solve(
-    KEYS.map((_, i) => KEYS.map((_, j) => rows.reduce((sum, r) => sum + r[i] * r[j], i === j ? RIDGE : 0))),
-    KEYS.map((_, i) => rows.reduce((sum, r, n) => sum + r[i] * (known[n].score - typical), 0)));
-  return (s) => {
-    const x = scale(s);
-    return Math.round(Math.min(HIGH, Math.max(LOW, weights.reduce((sum, w, i) => sum + w * x[i], typical))));
+export function sceneAuthority(
+  artists: AuthorityArtist[], institutions: Set<string>, ctx: Pick<ScoringContext, "today" | "venueScore">,
+): Map<string, number> {
+  const { today } = ctx;
+  const typical = mean(artists.flatMap((a) => (a.reference ? a.hand! : [])));
+  const ties = findTies(artists, today);
+
+  const labelsOf = new Map(artists.map((a) => [a.slug, new Set(
+    [a.artist.label, ...(a.artist.labels ?? []), ...a.releases.map((r) => r.label)].flatMap((l) => (l ? [labelKey(l)] : [])))]));
+  const roster = new Map<string, string[]>();
+  for (const [slug, labels] of labelsOf) for (const l of labels) roster.set(l, [...(roster.get(l) ?? []), slug]);
+
+  const fixed = new Map(artists.map((a) => {
+    const played = a.gigs.filter((g) => g.date <= today);
+    if (played.length < 20) return [a.slug, null];
+    // The first 2% is skipped: one early show filed under the wrong artist shouldn't add a decade.
+    const dates = played.map((g) => g.date).sort();
+    const start = Number(dates[Math.floor(dates.length * 0.02)].slice(0, 4));
+    const span = Number(today.slice(0, 4)) + 1 - start;
+    const busy = new Set(dates.map((d) => Number(d.slice(0, 4))).filter((y) => y >= start)).size;
+    const rooms = played.flatMap((g) => {
+      const score = g.gig_type === "club" ? ctx.venueScore(g.venue_name, g.venue_city) : null;
+      return score === null ? [] : [{ score, weight: fade(g.date, today, HALF_LIFE.club) }];
+    });
+    return [a.slug, {
+      years: (Math.min(1, span / FULL_CAREER) * busy) / span,
+      rooms: (rooms.reduce((s, r) => s + r.score * r.weight, 0) + 60 * 3) / (rooms.reduce((s, r) => s + r.weight, 0) + 3),
+    }];
+  }));
+
+  const signalsOf = (a: AuthorityArtist, authority: Map<string, number>): Signals | null => {
+    const own = fixed.get(a.slug);
+    if (!own) return null;
+    const shared = [...labelsOf.get(a.slug)!].flatMap((l) => {
+      const others = roster.get(l)!.flatMap((s) => (s !== a.slug && authority.has(s) ? [authority.get(s)!] : []));
+      const known = institutions.has(l) ? [...others, typical + 10] : others;
+      return known.length ? [mean(known)] : [];
+    });
+    return {
+      ...own,
+      company: companyOf(a.slug, ties, authority, typical),
+      labels: (shared.reduce((x, y) => x + y, 0) + 2 * typical) / (shared.length + 2) + (a.ownsLabel ? 2 : 0),
+    };
   };
+
+  // Hand scores start the graph. Each round then scores everyone from their neighbours' last score.
+  let authority = new Map(artists.flatMap((a) => (a.hand === undefined ? [] : [[a.slug, a.hand] as const])));
+  for (let round = 0; round < ROUNDS; round++) {
+    const signals = new Map(artists.map((a) => [a.slug, signalsOf(a, authority)]));
+    const scale = calibrate(artists.flatMap((a) => {
+      const own = signals.get(a.slug);
+      return a.reference && own ? [{ signals: own, score: a.hand! }] : [];
+    }), WEIGHTS);
+    authority = new Map(artists.flatMap((a) => {
+      const own = signals.get(a.slug);
+      const computed = own ? Math.min(CEILING, toScale(mixSignals(own, WEIGHTS, scale.signals), scale)) : undefined;
+      const judged = a.hand ?? (computed === undefined ? undefined : typical + AGREEMENT * (computed - typical));
+      const score = computed === undefined || judged === undefined ? judged
+        : HAND_SHARE * judged + (1 - HAND_SHARE) * computed;
+      return score === undefined ? [] : [[a.slug, score] as const];
+    }));
+  }
+  return new Map([...authority].map(([slug, score]) => [slug, Math.round(score)]));
 }

@@ -47,7 +47,7 @@ To add an artist, add an entry to `data/seed/artists.json`, then run `npm run db
 | Monthly listeners, streams, top tracks | kworb.net, or the public Spotify page for artists it doesn't list |
 | Followers | SoundCloud, Songkick |
 | DJ Mag rank | Hand-entered in `data/seed/artists.json` |
-| Scene Authority | Hand-entered in the same file. Artists without one get an estimate learned from those who have one (`src/lib/authority.ts`) |
+| Scene Authority | Lineups, career length, clubs and labels (`src/lib/authority.ts`), averaged with a hand score from the same file where there is one |
 
 Scrapers wait two seconds between requests to a site and stop if it refuses them. Resident Advisor, Concert Archives, Beatport and Instagram all refuse automated access, so they aren't used.
 

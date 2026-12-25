@@ -37,15 +37,25 @@ export function Methodology({ artists }: { artists: RankedArtist[] }) {
         <p>
           {allSeeded
             ? "All eight axes are currently scored by hand."
-            : `Computed from collected data: ${computed}. The rest are scored by hand${seeded ? `, including every artist's ${seeded}` : ""}.`}
+            : `Computed from collected data: ${computed}.${seeded ? ` Scored by hand: ${seeded}.` : ""} Where an artist has no data for an axis, or few shows on record, a hand score or a middle score fills in.`}
         </p>
         {!allSeeded && (
-          <p>
-            Scene Authority was scored by hand for the first artists. For later ones it is an estimate learned from
-            those scores: how long they have been playing, how credible the clubs are, how much of their schedule is
-            clubs, and who shares their lineups. Tested on the hand-scored artists, it lands about 5 points off on
-            average.{typical > 0 && ` ${typical} ${typical === 1 ? "artist has" : "artists have"} an axis with no data yet, filled with the middle score.`}
-          </p>
+          <>
+            <p>
+              Every artist goes through the same formula. Shows fade with age, halving after three years for Festival
+              and residencies and after six for the rest, so the rating is about now. Club looks at how good the rooms
+              are before how many nights. Festival counts how big the festivals are and how popular the artist is among
+              the acts there, because billing order isn&apos;t published. Connectivity counts who an artist shares bills
+              with, and a club night for two says more than a festival for two hundred.
+            </p>
+            <p>
+              Scene Authority comes from who an artist shares bills with more than chance would predict, how long they
+              have been playing, the clubs they play and the labels they are on. For some artists half of it is a
+              judgement made by hand, because respect doesn&apos;t fully show up in data. Tested on hand-scored artists
+              with their own score hidden, the formula lands about 6 points off on average.
+              {typical > 0 && ` ${typical} ${typical === 1 ? "artist has" : "artists have"} an axis with no data yet, filled with the middle score.`}
+            </p>
+          </>
         )}
         <p>
           Sources: Songkick for gig history, 19hz.info and the clubs themselves for nights it misses, Wikipedia for discographies and awards, kworb.net for Spotify

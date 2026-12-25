@@ -1,35 +1,58 @@
 import { describe, expect, it } from "vitest";
-import { authoritySignals, fitAuthority, type AuthoritySignals } from "@/lib/authority";
+import { companyOf, findTies, labelKey, sceneAuthority, type AuthorityArtist } from "@/lib/authority";
+import type { ScoreGig } from "@/lib/axis-scores";
 
-const gig = (date: string, co_artists: string[] = [], gig_type: "club" | "festival" = "club") =>
-  ({ date, gig_type, venue_name: "Room", venue_city: null, co_artists });
-const ctx = { handScore: new Map([["carl cox", 98], ["fisher", 68]]), venueScore: () => 70 };
-const nights = (co: string[]) => Array.from({ length: 30 }, (_, i) => gig(`20${10 + (i % 15)}-05-01`, co));
+const today = "2026-12-25";
+const gig = (date: string, co_artists: string[] = []): ScoreGig => ({
+  date, gig_type: "club", venue_name: "Room", venue_city: null, venue_country: "UK", event_name: null,
+  lineup_position: null, lineup_size: null, co_artists,
+});
+const nights = (from: number, co: string[]) => Array.from({ length: 40 }, (_, i) => gig(`${from + (i % (2027 - from))}-05-01`, co));
+const artist = (slug: string, from: number, co: string[], more: Partial<AuthorityArtist> = {}): AuthorityArtist => ({
+  slug, artist: { name: slug, label: null, labels: [] }, gigs: nights(from, co), releases: [],
+  ownsLabel: false, reference: more.hand !== undefined, ...more,
+});
+const legends = ["l1", "l2", "l3"].map((s, i) => artist(s, 2008, ["l1", "l2", "l3"], { hand: 94 + i }));
+const mainstage = ["m1", "m2", "m3"].map((s, i) => artist(s, 2020, ["m1", "m2", "m3"], { hand: 62 + i }));
+const score = (...extra: AuthorityArtist[]) =>
+  sceneAuthority([...legends, ...mainstage, ...extra], new Set(), { today, venueScore: () => 70 });
 
-describe("authoritySignals", () => {
-  it("needs enough shows", () => {
-    expect(authoritySignals("A", [gig("2024-01-01")], "2026-01-01", ctx)).toBeNull();
+describe("sceneAuthority", () => {
+  it("follows the company an artist keeps", () => {
+    const s = score(artist("under", 2015, ["l1", "l2"]), artist("main", 2015, ["m1", "m2"]));
+    expect(s.get("under")).toBeGreaterThan(s.get("main")!);
   });
-  it("ignores shows that haven't happened and the artist's own name", () => {
-    const base = authoritySignals("A", nights([]), "2026-01-01", ctx);
-    expect(authoritySignals("A", [...nights(["A"]), gig("2027-01-01", ["Carl Cox"])], "2026-01-01", ctx)).toEqual(base);
+  it("rewards years on the road", () => {
+    const s = score(artist("old", 2010, ["l1", "m1"]), artist("new", 2024, ["l1", "m1"]));
+    expect(s.get("old")).toBeGreaterThan(s.get("new")!);
   });
-  it("moves with the company an artist keeps, less so on huge lineups", () => {
-    const company = (co: string[]) => authoritySignals("A", nights(co), "2026-01-01", ctx)!.company;
-    const crowd = Array.from({ length: 200 }, (_, i) => `Act ${i}`);
-    expect(company(["Carl Cox"])).toBeGreaterThan(company(["Carl Cox", ...crowd]));
-    expect(company(["Carl Cox", ...crowd])).toBeGreaterThan(company([]));
-    expect(company(["Fisher"])).toBeLessThan(company([]));
+  it("gives a hand score half the say", () => {
+    const [low, high] = [50, 90].map((hand) => score(artist("x", 2015, ["l1", "m1"], { hand, reference: false })).get("x")!);
+    expect(high - low).toBeGreaterThan(15);
+    expect(high - low).toBeLessThan(30);
+  });
+  it("keeps the hand score when there are too few shows, and says nothing without one", () => {
+    const few = { gigs: [gig("2024-01-01")] };
+    const s = score(artist("known", 2024, [], { ...few, hand: 80, reference: false }), artist("unknown", 2024, [], few));
+    expect(s.get("known")).toBe(80);
+    expect(s.has("unknown")).toBe(false);
   });
 });
 
-describe("fitAuthority", () => {
-  const at = (years: number): AuthoritySignals => ({ years, venues: 60 + years, clubShare: 0.5, company: 80 });
-  const estimate = fitAuthority([1, 2, 3, 4, 5, 6, 7, 8].map((y) => ({ signals: at(y), score: 60 + 4 * y })));
-  it("follows the hand scores and stays within them", () => {
-    expect(estimate(at(4.5))).toBe(78);
-    expect(estimate(at(8))).toBeGreaterThan(estimate(at(2)));
-    expect(estimate(at(100))).toBe(97);
-    expect(estimate(at(-100))).toBe(50);
+describe("ties", () => {
+  it("go both ways and leave out shows that haven't happened", () => {
+    const ties = findTies([artist("a", 2024, [], { gigs: [gig("2026-01-01", ["b"]), gig("2027-01-01", ["c"])] }), artist("b", 2024, []), artist("c", 2024, [])], today);
+    expect(ties.get("b")!.get("a")).toBeGreaterThan(0);
+    expect(ties.get("c")!.size).toBe(0);
   });
+  it("count most where two artists meet more often than chance", () => {
+    const ties = new Map([["x", new Map([["busy", 2], ["friend", 2]])], ["busy", new Map([["x", 2], ["y", 60]])],
+      ["friend", new Map([["x", 2]])], ["y", new Map([["busy", 60]])]]);
+    expect(companyOf("x", ties, new Map([["busy", 60], ["friend", 90]]), 75)).toBeGreaterThan(80);
+  });
+});
+
+it("reads one label from its different spellings", () => {
+  expect(labelKey("Drumcode Records")).toBe(labelKey("Drumcode"));
+  expect(labelKey("Music")).toBe("music");
 });
