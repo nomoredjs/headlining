@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { hasNextPage, pageArtist, parseEvents, parseFestival, position } from "../scripts/lib/songkick";
-import { keepEnriched, toGig } from "../scripts/scrape-songkick";
+import { keepEnriched, toGig, wasShut } from "../scripts/scrape-songkick";
 
 // Rows cut from real Songkick pages, saved December 2026.
 const page = (name: string) => readFileSync(new URL(`./fixtures/songkick-${name}.html`, import.meta.url), "utf8");
@@ -77,5 +77,14 @@ describe("position", () => {
     expect(position({ latitude: 32.4329, longitude: -95.18825 })).toEqual({ lat: null, lng: null });
     expect(position({ latitude: 38.88436, longitude: 1.405 })).toEqual({ lat: 38.88436, lng: 1.405 });
     expect(position()).toEqual({ lat: null, lng: null });
+  });
+});
+
+describe("shows at a venue that was shut", () => {
+  it("drops the cancelled 2020 season and nothing around it", () => {
+    expect(wasShut({ venue: "Pacha Ibiza", date: "2020-07-12" })).toBe(true);
+    expect(wasShut({ venue: "Pacha Ibiza", date: "2019-07-14" })).toBe(false);
+    expect(wasShut({ venue: "Amnesia Ibiza", date: "2021-10-23" })).toBe(false);
+    expect(wasShut({ venue: "Cova Santa", date: "2021-07-15" })).toBe(false);
   });
 });

@@ -71,7 +71,7 @@ async function HeadToHead({ a, b }: { a: RankedArtist; b: RankedArtist }) {
           </div>
           {facts.some((f) => f.label === "Career gigs") && (
             <p className="mx-auto mt-3 max-w-3xl font-mono text-[11px] leading-relaxed text-muted">
-              Gig counts are the shows listed on Songkick, which can miss club nights. A dash means no data yet.
+              Gig counts are the shows on record, mostly from Songkick, which can miss club nights. A dash means no data yet.
             </p>
           )}
         </Panel>

@@ -39,7 +39,7 @@ export function Methodology({ artists }: { artists: RankedArtist[] }) {
             : `Computed from collected data: ${computed}. The rest are scored by hand${seeded ? `, including every artist's ${seeded}` : ""}.`}
         </p>
         <p>
-          Sources: Songkick for gig history, Wikipedia for discographies and awards, kworb.net for Spotify
+          Sources: Songkick for gig history, 19hz.info and the clubs themselves for nights it misses, Wikipedia for discographies and awards, kworb.net for Spotify
           numbers, DJ Mag Top 100 DJs 2025 for poll position. Editorial notes and trajectory badges are
           editorial judgement.
         </p>

@@ -7,6 +7,8 @@ import { getSupabase, getTargets } from "./lib/supabase";
 
 const STEPS = [
   { name: "Gigs", script: "scrape-songkick" },
+  { name: "Club residencies", script: "import-residencies" },
+  { name: "US and Canada calendars", script: "scrape-19hz" },
   { name: "Festival lineups", script: "enrich-lineups" },
   { name: "Missing coordinates", script: "backfill-geocode" },
   { name: "Artist details", script: "scrape-artist-meta" },

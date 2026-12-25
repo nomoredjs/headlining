@@ -6,6 +6,7 @@ import { fetchText } from "./lib/http";
 import { hasNextPage, pageArtist, parseEvents, type SongkickEvent } from "./lib/songkick";
 import { getSupabase, getTargets, selectAll, upsertAll, type ScriptArtist } from "./lib/supabase";
 import type { Gig } from "../src/lib/types";
+import closures from "../data/seed/closures.json";
 import namesakes from "../data/seed/songkick-namesakes.json";
 
 const dryRun = process.argv.includes("--dry-run");
@@ -39,6 +40,10 @@ function isNamesake(e: SongkickEvent, slug: string): boolean {
     !!rule.cities?.includes(e.city ?? "") ||
     e.performers.some((p) => rule.with?.includes(p.name)));
 }
+
+/** Shows listed at a venue while it was shut never happened. */
+export const wasShut = (e: Pick<SongkickEvent, "venue" | "date">): boolean =>
+  closures.some((c) => c.venues.includes(e.venue) && e.date >= c.from && e.date <= c.to);
 
 export function toGig(e: SongkickEvent, artist: Pick<ScriptArtist, "id" | "name">, songkickId: string) {
   const index = e.performers.findIndex((p) => p.id === songkickId || foldName(p.name) === foldName(artist.name));
@@ -101,7 +106,7 @@ async function scrape(artist: ScriptArtist): Promise<boolean> {
   console.log(`\n${artist.name} (Songkick ${id ?? "not found"})`);
   if (!id) return false;
 
-  const events = (await fetchAll(id, artist.name)).filter((e) => !isNamesake(e, artist.slug));
+  const events = (await fetchAll(id, artist.name)).filter((e) => !isNamesake(e, artist.slug) && !wasShut(e));
   await recordPerformers(events.flatMap((e) => e.performers));
 
   // One row per venue per night. Day and night parties at the same venue merge lineups.

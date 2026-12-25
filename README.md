@@ -41,6 +41,8 @@ To add an artist, add an entry to `data/seed/artists.json`, then run `npm run db
 | Data | Source |
 | --- | --- |
 | Gigs, venues, coordinates, lineups | Songkick |
+| Ibiza residencies Songkick misses | The clubs' published dates, kept by hand in `data/seed/residencies.json` |
+| Extra upcoming US and Canadian shows | 19hz.info |
 | Biography, awards, discography | Wikipedia |
 | Monthly listeners, streams, top tracks | kworb.net, or the public Spotify page for artists it doesn't list |
 | Followers | SoundCloud, Songkick |
