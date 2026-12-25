@@ -34,7 +34,7 @@ npm run pipeline -- --all        # everyone, takes over an hour
 npm run db:export                # update data/snapshot from the database
 ```
 
-To add an artist, add an entry to `data/seed/artists.json`, then run `npm run db:seed` and the pipeline for its slug. The Songkick ID is looked up for you. If the name is ambiguous the lookup refuses to guess, and you can set `songkick_id` in the entry yourself.
+To add an artist, add an entry to `data/seed/artists.json`, then run `npm run db:seed` and the pipeline for its slug. The Songkick ID is looked up for you. If the name is ambiguous the lookup refuses to guess, and you can set `songkick_id` in the entry yourself. For streaming numbers, add its Spotify ID and SoundCloud name to `data/streaming-accounts.json`.
 
 | Data | Source |
 | --- | --- |
