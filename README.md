@@ -11,13 +11,15 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:3000. With no database configured, the site runs on the data bundled in `data/snapshot`.
+Open http://localhost:3000. A fresh clone shows the 35 artists with their starting scores and no gigs. For the full site without a database, unzip the data bundle so its files sit in `data/snapshot`, then restart.
+
+The bundle isn't in git: this repo is public and the gig data belongs to Songkick.
 
 ## Connect Supabase
 
 1. Open the Supabase SQL editor, paste in `supabase/schema.sql` and run it. It is safe on a new project and on one set up by an earlier version.
 2. Copy `.env.example` to `.env.local` and fill in the project URL and anon key.
-3. Load the bundled data, then the labels and lookup tables:
+3. With the data bundle in place, load it, then the labels and lookup tables:
 
    ```bash
    npm run db:load -- --replace

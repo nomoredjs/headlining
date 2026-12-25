@@ -4,9 +4,11 @@ import artists from "../data/seed/artists.json";
 import { getSupabase, selectAll, upsertAll } from "./lib/supabase";
 
 async function main() {
-  await upsertAll("artists",
-    artists.map(({ slug, name, origin, genres, djmag_2025_position }) =>
-      ({ slug, name, origin, genres, djmag_2025_position })), "slug");
+  // Origin and genres are starting values: once an artist exists, scraped details win.
+  const known = new Set((await selectAll<{ slug: string }>("artists", "slug", {}, "slug")).map((a) => a.slug));
+  const added = artists.filter((a) => !known.has(a.slug));
+  await upsertAll("artists", added.map(({ slug, name, origin, genres }) => ({ slug, name, origin, genres })), "slug");
+  await upsertAll("artists", artists.map(({ slug, name, djmag_2025_position }) => ({ slug, name, djmag_2025_position })), "slug");
   // Upserted apart from the rest so an artist without a verified ID keeps whatever is stored.
   await upsertAll("artists",
     artists.flatMap(({ slug, name, songkick_id }) => (songkick_id ? [{ slug, name, songkick_id }] : [])), "slug");

@@ -14,3 +14,6 @@ next-env.d.ts
 *.log
 .idea/
 .vscode/
+
+# Collected data. Kept out of git because it isn't ours to republish.
+data/snapshot/

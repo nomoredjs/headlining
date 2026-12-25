@@ -3,10 +3,12 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { cache } from "react";
+import seedRoster from "../../data/seed/artists.json";
+import { computeOverall } from "./scoring";
 import type { Artist, ArtistBundle, ArtistScore, AudienceStat, Gig, RankedArtist, Release, TopTrack } from "./types";
 
-// Two sources behind one interface: Supabase when it is configured, otherwise the
-// JSON snapshot in data/snapshot so a fresh clone works without any setup.
+// Supabase when it is configured, otherwise the JSON snapshot in data/snapshot. A fresh
+// clone has neither, so it shows the starting roster with its hand scores and no gigs.
 // A configured but failing Supabase throws. It never falls back silently.
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -43,6 +45,25 @@ async function readSnapshot<T>(file: string, missing?: T): Promise<T> {
   }
 }
 
+function rosterFromSeed(): [Artist[], ArtistScore[]] {
+  const blank = {
+    real_name: null, born: null, labels: [], label: null, instagram: null, instagram_followers: null,
+    spotify_monthly_listeners: null, spotify_id: null, total_streams: null, soundcloud_followers: null,
+    is_touring: null, grammy: null, aria: null, wikipedia_slug: null,
+  };
+  return [
+    seedRoster.map(({ slug, name, origin, genres, djmag_2025_position, songkick_id }) =>
+      ({ ...blank, id: slug, slug, name, origin, genres, djmag_2025_position, songkick_id })),
+    seedRoster.map((a) => {
+      const { overall, raw } = computeOverall(a.scores);
+      return {
+        ...a.scores, artist_id: a.slug, scored_at: "1970-01-01", overall, raw_overall: raw,
+        trajectory: a.trajectory as ArtistScore["trajectory"], note: a.note, source: "seed", axis_sources: null,
+      };
+    }),
+  ];
+}
+
 export const getLeaderboard = cache(async (): Promise<RankedArtist[]> => {
   const [artists, scores] =
     dataSource === "supabase"
@@ -50,10 +71,8 @@ export const getLeaderboard = cache(async (): Promise<RankedArtist[]> => {
           selectAll<Artist>("artists", ["slug"]),
           selectAll<ArtistScore>("artist_scores", ["scored_at", "id"]),
         ])
-      : await Promise.all([
-          readSnapshot<Artist[]>("artists.json"),
-          readSnapshot<ArtistScore[]>("scores.json"),
-        ]);
+      : await Promise.all([readSnapshot<Artist[]>("artists.json", []), readSnapshot<ArtistScore[]>("scores.json", [])])
+          .then((snapshot) => (snapshot[0].length ? snapshot : rosterFromSeed()));
 
   const latest = new Map<string, ArtistScore>();
   for (const s of scores) {

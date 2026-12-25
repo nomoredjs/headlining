@@ -15,5 +15,5 @@ jobs:
       - run: npm run typecheck
       - run: npm run lint
       - run: npm test
-      # No Supabase secrets here, so this also proves the bundled snapshot works.
+      # No Supabase secrets here, so this also proves the site builds without a database.
       - run: npm run build
