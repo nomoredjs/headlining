@@ -40,7 +40,8 @@ To add an artist, add an entry to `data/seed/artists.json`, then run `npm run db
 | --- | --- |
 | Gigs, venues, coordinates, lineups | Songkick |
 | Biography, awards, discography | Wikipedia |
-| Monthly listeners, total streams | kworb.net |
+| Monthly listeners, streams, top tracks | kworb.net, or the public Spotify page for artists it doesn't list |
+| Followers | SoundCloud, Songkick |
 | Scene Authority, DJ Mag rank | Hand-entered in `data/seed/artists.json` |
 
 Scrapers wait two seconds between requests to a site and stop if it refuses them. Resident Advisor, Concert Archives, Beatport and Instagram all refuse automated access, so they aren't used.
