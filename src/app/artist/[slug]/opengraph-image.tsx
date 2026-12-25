@@ -3,7 +3,7 @@ import { ImageResponse } from "next/og";
 import { ink } from "@/components/Badges";
 import { OG_SIZE, OgFrame, OgLogo, ogFonts } from "@/components/site/og";
 import { getLeaderboard } from "@/lib/data";
-import { AXIS_LABELS, getTier } from "@/lib/scoring";
+import { AXIS_LABELS, tierOf } from "@/lib/scoring";
 import { AXES } from "@/lib/types";
 
 export const alt = "Artist scorecard on headlin.ing";
@@ -17,7 +17,7 @@ export default async function Image({ params }: { params: Promise<{ slug: string
   const artist = artists.find((a) => a.slug === slug);
   if (!artist) notFound();
   const { score } = artist;
-  const tier = getTier(score.overall);
+  const tier = tierOf(score);
   const about = [artist.origin, artist.genres.join(", ")].filter(Boolean).join(" · ");
 
   return new ImageResponse(

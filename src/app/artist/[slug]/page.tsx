@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { Hero } from "@/components/profile/Hero";
 import { getArtistBundle, getLeaderboard } from "@/lib/data";
 import { plural } from "@/lib/format";
-import { getTier } from "@/lib/scoring";
+import { tierOf } from "@/lib/scoring";
 import { buildProfile, isOnTour } from "@/lib/stats";
 import { ArtistProfile } from "./ArtistProfile";
 
@@ -26,7 +26,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const countries = new Set(played.map((g) => g.venue_country).filter(Boolean)).size;
   const { overall } = artist.score;
   const description = [
-    `${artist.name} rates ${overall} (${getTier(overall).label.toLowerCase()}), #${artist.rank} on headlin.ing.`,
+    `${artist.name} rates ${overall} (${tierOf(artist.score).label.toLowerCase()}), #${artist.rank} on headlin.ing.`,
     played.length ? `${plural(played.length, "show")} in ${plural(countries, "country", "countries")}, with tour map, billing history and network.` : "",
   ].join(" ").trim();
   return { title: artist.name, description, openGraph: { title: artist.name, description, type: "profile" } };

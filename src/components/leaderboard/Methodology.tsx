@@ -29,6 +29,11 @@ export function Methodology({ artists }: { artists: RankedArtist[] }) {
           fall below 82.
         </p>
         <p>
+          An artist with no shows in the past 12 months and none announced is marked inactive. Their Festival,
+          Club, Geographic and Connectivity scores drop further the longer they stay away, for up to two years,
+          and the minimums above stop applying.
+        </p>
+        <p>
           {allSeeded
             ? "All eight axes are currently scored by hand."
             : `Computed from collected data: ${computed}. The rest are scored by hand${seeded ? `, including every artist's ${seeded}` : ""}.`}

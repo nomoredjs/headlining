@@ -2,7 +2,7 @@ import Link from "next/link";
 import { TierBadge, TrajectoryBadge, ink } from "@/components/Badges";
 import { ArtistRadar } from "@/components/charts/ArtistRadar";
 import { getArtistBundle } from "@/lib/data";
-import { AXIS_LABELS, getTier } from "@/lib/scoring";
+import { AXIS_LABELS, tierOf } from "@/lib/scoring";
 import { AXES, type RankedArtist } from "@/lib/types";
 import { ComparePickers } from "./ComparePickers";
 import { keyFacts, lead, type Fact } from "./facts";
@@ -81,7 +81,7 @@ async function HeadToHead({ a, b }: { a: RankedArtist; b: RankedArtist }) {
 }
 
 function Corner({ artist: x, color }: { artist: RankedArtist; color: string }) {
-  const tier = getTier(x.score.overall);
+  const tier = tierOf(x.score);
   return (
     <div className="relative rounded-xl border border-border bg-surface p-3 hover:bg-surface-hover sm:p-5" style={{ borderTop: `3px solid ${color}` }}>
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-4">
@@ -96,8 +96,8 @@ function Corner({ artist: x, color }: { artist: RankedArtist; color: string }) {
             {x.name}
           </Link>
           <div className="mt-1.5 flex flex-wrap gap-1.5">
-            <TierBadge overall={x.score.overall} />
-            <TrajectoryBadge trajectory={x.score.trajectory} />
+            <TierBadge score={x.score} />
+            <TrajectoryBadge score={x.score} />
           </div>
           <p className="mt-2 font-mono text-[11px] leading-relaxed text-muted">
             {[x.origin, x.genres.join(", ")].filter(Boolean).join(" · ")}

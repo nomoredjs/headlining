@@ -1,6 +1,6 @@
 import { TrajectoryBadge, ink } from "@/components/Badges";
 import { compact, initials } from "@/lib/format";
-import { getTier } from "@/lib/scoring";
+import { tierOf } from "@/lib/scoring";
 import type { RankedArtist } from "@/lib/types";
 
 function Stat({ label, children, gold }: { label: string; children: React.ReactNode; gold?: boolean }) {
@@ -14,7 +14,7 @@ function Stat({ label, children, gold }: { label: string; children: React.ReactN
 
 export function Hero({ artist, onTour, total }: { artist: RankedArtist; onTour: boolean; total: number }) {
   const { score } = artist;
-  const tier = getTier(score.overall);
+  const tier = tierOf(score);
   const bio = [artist.real_name !== artist.name && artist.real_name, artist.origin, artist.born && `b. ${artist.born}`]
     .filter(Boolean).join(" · ");
 
@@ -47,7 +47,7 @@ export function Hero({ artist, onTour, total }: { artist: RankedArtist; onTour: 
               <span aria-hidden className="h-1.5 w-1.5 animate-pulse rounded-full bg-green" />TOURING
             </span>
           )}
-          <TrajectoryBadge trajectory={score.trajectory} />
+          <TrajectoryBadge score={score} />
         </div>
         {bio && <p className="mb-3 font-mono text-[13px] text-muted">{bio}</p>}
         {artist.genres.length > 0 && (

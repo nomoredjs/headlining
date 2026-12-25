@@ -47,7 +47,9 @@ async function main() {
     const past = history.get(id) ?? [];
     const latest = past.at(-1);
 
-    const { scores, sources } = scoreAxes(collectInputs(artist, gigs, releases, ctx), {
+    const inputs = collectInputs(artist, gigs, releases, ctx);
+    const inactive = inputs.idle > 0;
+    const { scores, sources } = scoreAxes(inputs, {
       ...seedOf(id), ...(latest && { scene_authority: latest.scene_authority }),
     });
     const missing = AXES.filter((axis) => scores[axis] === undefined);
@@ -61,7 +63,7 @@ async function main() {
     }
 
     const axes = scores as AxisScores;
-    const { overall } = computeOverall(axes);
+    const { overall } = computeOverall(axes, inactive);
     const firstGig = gigs.map((g) => g.date).sort()[0];
     const trajectory = nextTrajectory({
       overall, scene_authority: axes.scene_authority,
@@ -69,14 +71,15 @@ async function main() {
     }, past, today, latest?.trajectory ?? null);
 
     const line = AXES.map((axis) => `${axis.slice(0, 4)} ${axes[axis]}${sources[axis] === "seed" ? "*" : ""}`).join("  ");
-    console.log(`${slug.padEnd(22)} ${String(latest?.overall ?? "-").padStart(3)} -> ${overall}  ${line}`);
+    console.log(`${slug.padEnd(22)} ${String(latest?.overall ?? "-").padStart(3)} -> ${overall}  ${line}${inactive ? "  INACTIVE" : ""}`);
 
     const unchanged = latest?.source === "computed" && sameAxes(latest, axes) && latest.trajectory === trajectory &&
+      Boolean(latest.inactive) === inactive &&
       AXES.every((axis) => latest.axis_sources?.[axis] === sources[axis]);
     if (dryRun || unchanged) continue;
 
     const row = {
-      artist_id: id, ...axes, axis_sources: sources, trajectory, note: latest?.note ?? null,
+      artist_id: id, ...axes, axis_sources: sources, trajectory, inactive, note: latest?.note ?? null,
       source: "computed", scored_at: new Date().toISOString(),
     };
     const sameDay = latest?.source === "computed" && new Date(latest.scored_at).toISOString().slice(0, 10) === today;

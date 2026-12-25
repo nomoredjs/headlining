@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import festivals from "../data/seed/festival-credibility.json";
 import venues from "../data/seed/venue-credibility.json";
 import {
-  collectInputs, CURVES, nextTrajectory, referenceLookup, scoreAxes,
+  collectInputs, CURVES, idleness, nextTrajectory, referenceLookup, scoreAxes,
   type AxisInputs, type ScoreGig, type ScoringContext,
 } from "@/lib/axis-scores";
 import { continentOf, continentOfOrigin } from "@/lib/geo";
@@ -76,13 +76,13 @@ const base: AxisInputs = {
   gigs: 200, festivalGigs: 60, festivalsPerYear: 10, festivalCredibility: 70, festivalHeadlinerPct: 0.4, festivalMomentum: 0.5,
   clubGigs: 120, clubCredibility: 60, clubVenues: 70, residencies: 2, countries: 20, continents: 4, countryEntropy: 2, awayPct: 0.4,
   lineups: 80, coArtists: 200, b2bs: 1, collaborators: 5, coArtistRating: 80, releases: 30, releasesPerYear: 3,
-  chartingReleases: 4, releaseLabels: 5, instagram: 500_000, soundcloud: 300_000, spotify: 1_000_000, totalStreams: 100_000_000,
+  chartingReleases: 4, releaseLabels: 5, instagram: 500_000, soundcloud: 300_000, spotify: 1_000_000, totalStreams: 100_000_000, idle: 0,
 };
 
 describe("curves", () => {
   it("never fall when any input rises, and stay within 0-100", () => {
     for (const [axis, curve] of Object.entries(CURVES)) {
-      for (const key of Object.keys(base) as (keyof AxisInputs)[]) {
+      for (const key of (Object.keys(base) as (keyof AxisInputs)[]).filter((k) => k !== "idle")) {
         const unit = key === "awayPct" || key === "festivalHeadlinerPct" || key === "festivalMomentum";
         const steps = [0.3, 0.7, 1, 1.2].map((m) => curve.score({ ...base, [key]: unit ? Math.min(1, m) : base[key]! * m }));
         for (let s = 1; s < steps.length; s++) expect(steps[s], `${axis}/${key}`).toBeGreaterThanOrEqual(steps[s - 1]);
@@ -122,6 +122,23 @@ describe("scoreAxes", () => {
   it("leaves an axis out when it has neither data nor a hand score", () => {
     expect(scoreAxes(base, {}).scores.scene_authority).toBeUndefined();
     expect(scoreAxes(base, {}).scores.club).toBe(Math.round(CURVES.club.score(base)));
+  });
+});
+
+describe("inactive artists", () => {
+  const on = (...dates: string[]) => dates.map((date) => ({ date }));
+  it("are those with no show for 12 months and none coming up", () => {
+    expect(idleness(on("2026-01-10"), "2026-12-25")).toBe(0);
+    expect(idleness(on("2020-01-01", "2027-03-01"), "2026-12-25")).toBe(0);
+    expect(idleness([], "2026-12-25")).toBe(0);
+    expect(idleness(on("2025-12-25"), "2026-12-25")).toBeCloseTo(0.5, 2);
+    expect(idleness(on("2020-01-01", "2024-09-20"), "2026-12-25")).toBe(1);
+  });
+  it("lose points only on the axes live shows earn", () => {
+    const seed = { scene_authority: 94 };
+    const [active, idle] = [0, 1].map((n) => scoreAxes({ ...base, idle: n }, seed).scores);
+    for (const axis of ["festival", "club", "geographic", "connectivity"] as const) expect(idle[axis]).toBe(active[axis]! - 30);
+    for (const axis of ["social", "streaming", "releases", "scene_authority"] as const) expect(idle[axis]).toBe(active[axis]);
   });
 });
 

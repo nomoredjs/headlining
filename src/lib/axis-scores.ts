@@ -85,12 +85,25 @@ export interface AxisInputs {
   soundcloud: number | null;
   spotify: number | null;
   totalStreams: number | null;
+  /** 0 while active, 0.5 a year after the last show, 1 from two years. See idleness. */
+  idle: number;
 }
 
 const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
 const distinct = (xs: (string | null | undefined)[]) => new Set(xs.flatMap((x) => (x ? [fold(x)] : []))).size;
 
 export const yearsBefore = (date: string, years: number): string => `${Number(date.slice(0, 4)) - years}${date.slice(4)}`;
+
+/**
+ * How long an artist has been off the road. Anyone with a show in the last 12 months or one
+ * coming up is active, however few they play: the source misses club nights, so a low count
+ * says little but none at all does. No gigs on record is missing data, not inactivity.
+ */
+export function idleness(gigs: { date: string }[], today: string): number {
+  const last = gigs.map((g) => g.date).sort().at(-1);
+  if (!last || last > yearsBefore(today, 1)) return 0;
+  return Math.min(1, (Date.parse(today) - Date.parse(last)) / (2 * 365.25 * 864e5));
+}
 
 function counts(xs: string[]): Map<string, number> {
   const out = new Map<string, number>();
@@ -154,6 +167,7 @@ export function collectInputs(artist: ScoreArtist, allGigs: ScoreGig[], releases
     soundcloud: artist.soundcloud_followers,
     spotify: artist.spotify_monthly_listeners,
     totalStreams: artist.total_streams,
+    idle: idleness(allGigs, ctx.today),
   };
 }
 
@@ -239,6 +253,10 @@ export const CURVES: Record<ComputedAxis, Curve> = {
   },
 };
 
+/** The axes that live shows earn, and the most an inactive artist loses on each. */
+const LIVE_AXES: Axis[] = ["festival", "club", "geographic", "connectivity"];
+const IDLE_PENALTY = 30;
+
 export interface AxisResult { scores: Partial<AxisScores>; sources: Partial<Record<Axis, "seed" | "computed">> }
 
 /**
@@ -261,6 +279,10 @@ export function scoreAxes(inputs: AxisInputs, seed: Partial<AxisScores>): AxisRe
     } else if (prior !== null) {
       out.scores[axis] = prior;
       out.sources[axis] = "seed";
+    }
+    const score = out.scores[axis];
+    if (score !== undefined && LIVE_AXES.includes(axis)) {
+      out.scores[axis] = Math.max(0, Math.round(score - IDLE_PENALTY * inputs.idle));
     }
   }
   return out;

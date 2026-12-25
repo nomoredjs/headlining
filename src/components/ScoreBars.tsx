@@ -1,4 +1,4 @@
-import { AXIS_LABELS, getTier } from "@/lib/scoring";
+import { AXIS_LABELS, tierOf } from "@/lib/scoring";
 import { AXES, type RankedArtist } from "@/lib/types";
 import { ink } from "./Badges";
 
@@ -7,7 +7,7 @@ const COMPARE = "#448AFF";
 
 export function ScoreBreakdown({ artist }: { artist: RankedArtist }) {
   const { score } = artist;
-  const tier = getTier(score.overall);
+  const tier = tierOf(score);
   return (
     <div>
       <div className="mb-3 flex items-center justify-center gap-3">

@@ -23,11 +23,13 @@ export const AXIS_LABELS: Record<Axis, { full: string; chart: string; short: str
 };
 
 /** Same rule as the compute_overall() trigger in supabase/schema.sql. */
-export function computeOverall(axes: Record<Axis, number>): { raw: number; overall: number } {
+export function computeOverall(axes: Record<Axis, number>, inactive = false): { raw: number; overall: number } {
   let sum = 0;
   for (const axis of Object.keys(WEIGHTS) as Axis[]) sum += axes[axis] * WEIGHTS[axis];
   // Trim float noise so x.5 rounds the way Postgres NUMERIC does.
   const raw = Math.round(Number(sum.toFixed(6)));
+  // The floor protects specialists, not artists who have stopped playing.
+  if (inactive) return { raw, overall: raw };
   const top = Object.values(axes).sort((a, b) => b - a);
   const top3 = (top[0] + top[1] + top[2]) / 3;
   if (top3 >= 90) return { raw, overall: Math.max(raw, 82) };
@@ -48,6 +50,10 @@ export const TIERS: Tier[] = [
 
 export const getTier = (overall: number): Tier =>
   TIERS.find((t) => overall >= t.min) ?? TIERS[TIERS.length - 1];
+
+/** Tiers describe a working career, so an inactive artist gets none. */
+export const tierOf = ({ overall, inactive }: { overall: number; inactive?: boolean }): Tier =>
+  inactive ? { label: "INACTIVE", color: "#888888", min: 0 } : getTier(overall);
 
 export const TRAJECTORIES: Record<Trajectory, { icon: string; color: string }> = {
   LEGACY: { icon: "🏛️", color: "#FFD600" },

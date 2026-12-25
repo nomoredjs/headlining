@@ -9,6 +9,10 @@ describe("computeOverall", () => {
     expect(overall("ricardo-villalobos")).toBe(82);
     expect(overall("vtss")).toBe(78);
   });
+  it("drops the floor for inactive artists", () => {
+    const { scores } = seed.find((a) => a.slug === "ricardo-villalobos")!;
+    expect(computeOverall(scores, true)).toEqual({ raw: 74, overall: 74 });
+  });
   it("matches the weighted score when no floor applies", () => {
     expect(overall("dom-dolla")).toBe(88);
   });

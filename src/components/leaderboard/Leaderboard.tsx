@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useId, useState } from "react";
-import { AXIS_LABELS, TIERS, TRAJECTORIES, getTier } from "@/lib/scoring";
+import { AXIS_LABELS, TIERS, TRAJECTORIES, tierOf } from "@/lib/scoring";
 import { AXES, type RankedArtist, type Trajectory } from "@/lib/types";
 import { TierBadge, TrajectoryBadge, ink } from "../Badges";
 import { matches } from "../site/search";
@@ -37,8 +37,8 @@ export function Leaderboard({ artists, highlightSlug, embedded = false }: {
 
   const filtered = artists.filter((a) =>
     matches(a, query) &&
-    (!tiers.length || tiers.includes(getTier(a.score.overall).label)) &&
-    (!trajectories.length || (a.score.trajectory !== null && trajectories.includes(a.score.trajectory))));
+    (!tiers.length || tiers.includes(tierOf(a.score).label)) &&
+    (!trajectories.length || (!a.score.inactive && a.score.trajectory !== null && trajectories.includes(a.score.trajectory))));
   const rows = sortArtists(filtered, sort);
   const filtering = query.trim() !== "" || tiers.length > 0 || trajectories.length > 0;
 
@@ -225,7 +225,7 @@ function Row({ artist: a, highlight }: { artist: RankedArtist; highlight: boolea
   // Profiles carry hundreds of gigs, so load one ahead on intent and not every row on scroll.
   const [near, setNear] = useState(false);
   const { score } = a;
-  const tier = getTier(score.overall);
+  const tier = tierOf(score);
   const djmag = a.djmag_2025_position;
   const about = [a.origin, a.genres.join(", ")].filter(Boolean).join(" · ");
 
@@ -259,8 +259,8 @@ function Row({ artist: a, highlight }: { artist: RankedArtist; highlight: boolea
             {a.name}
           </Link>
           <span className="flex gap-1.5">
-            <TierBadge overall={score.overall} />
-            <TrajectoryBadge trajectory={score.trajectory} />
+            <TierBadge score={score} />
+            <TrajectoryBadge score={score} />
           </span>
         </div>
         <p className="mt-0.5 truncate font-mono text-[11px] text-muted">

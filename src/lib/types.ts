@@ -40,6 +40,8 @@ export interface ArtistScore extends Record<Axis, number> {
   overall: number;
   raw_overall: number | null;
   trajectory: Trajectory | null;
+  /** No shows in the 12 months before scoring and none announced. Missing from older data. */
+  inactive?: boolean;
   note: string | null;
   source: string | null;
   axis_sources: Partial<Record<Axis, "seed" | "computed">> | null;

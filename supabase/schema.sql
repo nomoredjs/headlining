@@ -88,8 +88,12 @@ ALTER TABLE artist_scores ADD COLUMN IF NOT EXISTS source       TEXT DEFAULT 'se
 -- per-axis provenance, e.g. {"festival":"computed","scene_authority":"seed"}
 ALTER TABLE artist_scores ADD COLUMN IF NOT EXISTS axis_sources JSONB DEFAULT '{}'::jsonb;
 
+-- No shows in the 12 months before scoring and none announced.
+ALTER TABLE artist_scores ADD COLUMN IF NOT EXISTS inactive     BOOLEAN NOT NULL DEFAULT FALSE;
+
 -- Overall is a trigger, not a generated column, because of the floor rule:
 -- top-3 axis average >= 90 can't drop below 82, >= 85 can't drop below 78.
+-- The floor doesn't apply to inactive artists. Same rule as src/lib/scoring.ts.
 CREATE OR REPLACE FUNCTION compute_overall() RETURNS TRIGGER AS $$
 DECLARE
   raw  INTEGER;
@@ -109,6 +113,7 @@ BEGIN
 
   NEW.raw_overall := raw;
   NEW.overall := CASE
+    WHEN NEW.inactive THEN raw
     WHEN top3 >= 90 THEN GREATEST(raw, 82)
     WHEN top3 >= 85 THEN GREATEST(raw, 78)
     ELSE raw END;
