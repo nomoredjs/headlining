@@ -11,7 +11,7 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:3000. A fresh clone shows the 35 artists with their starting scores and no gigs. For the full site without a database, unzip the data bundle so its files sit in `data/snapshot`, then restart.
+Open http://localhost:3000. A fresh clone shows the 35 artists with their starting scores and no gigs. For the full site without a database, unzip the data bundle into this folder (it fills `data/snapshot`) and restart.
 
 The bundle isn't in git: this repo is public and the gig data belongs to Songkick.
 

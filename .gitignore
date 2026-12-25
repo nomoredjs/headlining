@@ -17,3 +17,6 @@ next-env.d.ts
 
 # Collected data. Kept out of git because it isn't ours to republish.
 data/snapshot/
+
+# Written by next dev
+AGENTS.md
