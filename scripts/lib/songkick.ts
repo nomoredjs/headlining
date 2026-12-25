@@ -1,4 +1,5 @@
 import * as cheerio from "cheerio";
+import misplaced from "../../data/seed/songkick-misplaced.json";
 
 // Every event on a Songkick artist page carries a schema.org MusicEvent block with
 // venue, coordinates and performers. Festival rows name only the page's artist there,
@@ -43,6 +44,14 @@ interface LdEvent {
 const clean = (s: string) => s.replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
 
 type Row = ReturnType<cheerio.CheerioAPI>;
+
+const WRONG_PINS = new Set(Object.values(misplaced).map(String));
+
+/** Leaves out pins known to be in the wrong place. backfill-geocode.ts then finds a better one. */
+export function position(geo?: { latitude?: number; longitude?: number }): { lat: number | null; lng: number | null } {
+  const { latitude: lat = null, longitude: lng = null } = geo ?? {};
+  return lat == null || lng == null || WRONG_PINS.has(`${lat},${lng}`) ? { lat: null, lng: null } : { lat, lng };
+}
 
 const ldEvents = ($: cheerio.CheerioAPI, el: Row[0]): LdEvent[] => {
   try {
@@ -102,8 +111,7 @@ export function parseEvents(html: string): SongkickEvent[] {
         city,
         region: e.location?.address?.addressRegion?.trim() || null,
         country: e.location?.address?.addressCountry?.trim() || null,
-        lat: e.location?.geo?.latitude ?? null,
-        lng: e.location?.geo?.longitude ?? null,
+        ...position(e.location?.geo),
         performers: (e.performer ?? []).map((p) => ({
           name: clean(p.name),
           id: idFrom(p.sameAs),
@@ -134,7 +142,6 @@ export function parseFestival(html: string): FestivalPage {
   const structured = (event?.performer ?? []).map((p) => ({ name: clean(p.name), id: idFrom(p.sameAs) }));
   return {
     performers: (listed.length >= structured.length ? listed : structured).filter((p) => p.name),
-    lat: event?.location?.geo?.latitude ?? null,
-    lng: event?.location?.geo?.longitude ?? null,
+    ...position(event?.location?.geo),
   };
 }

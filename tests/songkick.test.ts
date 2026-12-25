@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { hasNextPage, pageArtist, parseEvents, parseFestival } from "../scripts/lib/songkick";
+import { hasNextPage, pageArtist, parseEvents, parseFestival, position } from "../scripts/lib/songkick";
 import { keepEnriched, toGig } from "../scripts/scrape-songkick";
 
 // Rows cut from real Songkick pages, saved December 2026.
@@ -69,5 +69,13 @@ describe("gig rows", () => {
       venue_lat: 1, venue_lng: 2, co_artists: ["Kid Cudi"], lineup_position: 5, lineup_size: 67,
     });
     expect(keepEnriched(row, { ...stored, source_id: "other" }).co_artists).toEqual([]);
+  });
+});
+
+describe("position", () => {
+  it("drops pins Songkick has in the wrong place", () => {
+    expect(position({ latitude: 32.4329, longitude: -95.18825 })).toEqual({ lat: null, lng: null });
+    expect(position({ latitude: 38.88436, longitude: 1.405 })).toEqual({ lat: 38.88436, lng: 1.405 });
+    expect(position()).toEqual({ lat: null, lng: null });
   });
 });

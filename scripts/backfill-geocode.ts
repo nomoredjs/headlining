@@ -1,5 +1,6 @@
 // Gives gigs without coordinates a position: the same venue's from another gig if we have
-// it, otherwise the city's from OpenStreetMap. Safe to re-run.
+// it, else the middle of the city's other venues, else the city's from OpenStreetMap, which
+// can pick a different place of the same name. Safe to re-run.
 //   npx tsx --env-file=.env.local scripts/backfill-geocode.ts [slug | --all]
 import { geocodeCity, type Coordinates } from "./lib/geocode";
 import { getSupabase, getTargets, selectAll } from "./lib/supabase";
@@ -17,6 +18,14 @@ interface Place {
 
 const venueKey = (g: Place) => `${g.venue_name}|${g.venue_city}|${g.venue_region}|${g.venue_country}`.toLowerCase();
 
+const cityKey = (g: Place) => `${g.venue_city}|${g.venue_region}|${g.venue_country}`.toLowerCase();
+
+/** Median on each axis, so one misplaced venue doesn't move the city. */
+function middle(points: Coordinates[]): Coordinates {
+  const mid = (values: number[]) => values.sort((a, b) => a - b)[Math.floor(values.length / 2)];
+  return { lat: mid(points.map((p) => p.lat)), lng: mid(points.map((p) => p.lng)) };
+}
+
 async function main() {
   const argv = process.argv.slice(2);
   const targets = new Set((await getTargets(argv.length ? argv : ["--all"])).map((a) => a.id));
@@ -24,8 +33,12 @@ async function main() {
     "id,artist_id,venue_name,venue_city,venue_region,venue_country,venue_lat,venue_lng");
 
   const venues = new Map<string, Coordinates>();
+  const cities = new Map<string, Coordinates[]>();
   for (const g of gigs) {
-    if (g.venue_lat != null && g.venue_lng != null) venues.set(venueKey(g), { lat: g.venue_lat, lng: g.venue_lng });
+    if (g.venue_lat == null || g.venue_lng == null) continue;
+    const at = { lat: g.venue_lat, lng: g.venue_lng };
+    if (!venues.has(venueKey(g))) cities.set(cityKey(g), [...(cities.get(cityKey(g)) ?? []), at]);
+    venues.set(venueKey(g), at);
   }
 
   const groups = new Map<string, Place[]>();
@@ -40,7 +53,8 @@ async function main() {
   const missing = new Set<string>();
   for (const [key, rows] of groups) {
     const { venue_city, venue_region, venue_country } = rows[0];
-    const at = venues.get(key) ?? (await geocodeCity(venue_city!, venue_country ?? "", venue_region ?? ""));
+    const nearby = cities.get(cityKey(rows[0]));
+    const at = venues.get(key) ?? (nearby && middle(nearby)) ?? (await geocodeCity(venue_city!, venue_country ?? "", venue_region ?? ""));
     if (!at) {
       missing.add(`${venue_city}, ${venue_country}`);
       continue;
