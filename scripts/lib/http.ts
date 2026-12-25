@@ -34,6 +34,7 @@ export async function fetchText(url: string, { maxAgeHours = 24 } = {}): Promise
     await sleep(start - Date.now());
 
     let failure: Error;
+    let wait = attempt * 5000;
     try {
       const res = await fetch(url, {
         headers: { "User-Agent": USER_AGENT, Accept: "text/html,application/json" },
@@ -47,11 +48,14 @@ export async function fetchText(url: string, { maxAgeHours = 24 } = {}): Promise
       }
       failure = new HttpError(res.status, url);
       if (res.status !== 429 && res.status < 500) throw failure;
+      const retryAfter = Number(res.headers.get("retry-after"));
+      if (retryAfter > 0) wait = retryAfter * 1000 + 1000;
     } catch (err) {
       if (err instanceof HttpError && err.status !== 429 && err.status < 500) throw err;
       failure = err as Error;
     }
-    if (attempt === 4) throw failure;
-    await sleep(attempt * 5000);
+    // A site asking for a long pause gets it: give up rather than knock again early.
+    if (attempt === 4 || wait > 120_000) throw failure;
+    await sleep(wait);
   }
 }

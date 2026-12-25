@@ -1,50 +1,21 @@
-/**
- * Nominatim geocoder with in-memory cache.
- * Rate limit: 1 request/second (Nominatim policy).
- */
+import { fetchText } from "./http";
 
-const cache = new Map<string, { lat: number; lng: number } | null>();
+export interface Coordinates { lat: number; lng: number }
 
-function sleep(ms: number) {
-  return new Promise((r) => setTimeout(r, ms));
-}
+const cache = new Map<string, Coordinates | null>();
 
-export async function geocodeCity(
-  city: string,
-  country: string
-): Promise<{ lat: number; lng: number } | null> {
-  const key = `${city}||${country}`.toLowerCase();
-  if (cache.has(key)) return cache.get(key)!;
+/** City-level coordinates from OpenStreetMap. fetchText keeps it under Nominatim's 1 request a second. */
+export async function geocodeCity(city: string, country: string): Promise<Coordinates | null> {
+  const key = `${city}|${country}`.toLowerCase();
+  const known = cache.get(key);
+  if (known !== undefined) return known;
 
-  // Rate limit: wait 1 second between requests
-  await sleep(1100);
-
-  const query = encodeURIComponent(`${city}, ${country}`);
-  const url = `https://nominatim.openstreetmap.org/search?q=${query}&format=json&limit=1`;
-
-  try {
-    const res = await fetch(url, {
-      headers: {
-        "User-Agent": "headlin.ing/1.0 (data@headlin.ing)",
-        Accept: "application/json",
-      },
-    });
-    if (!res.ok) {
-      console.warn(`Nominatim ${res.status} for "${city}, ${country}"`);
-      cache.set(key, null);
-      return null;
-    }
-    const data = (await res.json()) as Array<{ lat: string; lon: string }>;
-    if (!data.length) {
-      cache.set(key, null);
-      return null;
-    }
-    const result = { lat: parseFloat(data[0].lat), lng: parseFloat(data[0].lon) };
-    cache.set(key, result);
-    return result;
-  } catch (err) {
-    console.warn(`Nominatim error for "${city}, ${country}":`, err);
-    cache.set(key, null);
-    return null;
-  }
+  // Songkick adds abbreviations: "Los Angeles (LA)", "New York (NYC)".
+  const params = new URLSearchParams({ city: city.replace(/\s*\([^)]*\)/g, ""), format: "json", limit: "1" });
+  if (country) params.set("country", country);
+  const [hit] = JSON.parse(await fetchText(
+    `https://nominatim.openstreetmap.org/search?${params}`, { maxAgeHours: 24 * 90 })) as { lat: string; lon: string }[];
+  const result = hit ? { lat: Number(hit.lat), lng: Number(hit.lon) } : null;
+  cache.set(key, result);
+  return result;
 }

@@ -1,0 +1,14 @@
+[
+  {"name":"Berghain","aliases":["Berghain / Panorama Bar"],"city":"Berlin","country":"Germany","score":98,"basis":"spec"},
+  {"name":"fabric","city":"London","country":"UK","score":96,"basis":"spec"},
+  {"name":"DC10","aliases":["DC-10"],"city":"Ibiza","country":"Spain","score":95,"basis":"spec"},
+  {"name":"Panorama Bar","city":"Berlin","country":"Germany","score":94,"basis":"spec"},
+  {"name":"Tresor","city":"Berlin","country":"Germany","score":93,"basis":"spec"},
+  {"name":"Robert Johnson","city":"Offenbach","country":"Germany","score":92,"basis":"spec"},
+  {"name":"De School","city":"Amsterdam","country":"Netherlands","score":91,"basis":"spec"},
+  {"name":"Hï Ibiza","city":"Ibiza","country":"Spain","score":90,"basis":"spec"},
+  {"name":"Amnesia","city":"Ibiza","country":"Spain","score":89,"basis":"spec"},
+  {"name":"Printworks","city":"London","country":"UK","score":88,"basis":"spec"},
+  {"name":"Club Space","city":"Miami","country":"US","score":87,"basis":"spec"},
+  {"name":"LIV","city":"Miami","country":"US","score":60,"basis":"spec"}
+]

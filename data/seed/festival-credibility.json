@@ -1,0 +1,16 @@
+[
+  {"name":"Tomorrowland","country":"Belgium","score":95,"basis":"spec"},
+  {"name":"Berghain Garten","country":"Germany","score":95,"basis":"spec"},
+  {"name":"Dekmantel","country":"Netherlands","score":94,"basis":"spec"},
+  {"name":"Sonar","country":"Spain","score":93,"basis":"spec"},
+  {"name":"Movement","country":"US","score":93,"basis":"spec"},
+  {"name":"Coachella","country":"US","score":92,"basis":"spec"},
+  {"name":"Time Warp","country":"Germany","score":92,"basis":"spec"},
+  {"name":"ADE","aliases":["Amsterdam Dance Event"],"country":"Netherlands","score":91,"basis":"spec"},
+  {"name":"Circoloco","country":"Spain","score":91,"basis":"spec"},
+  {"name":"Awakenings","country":"Netherlands","score":90,"basis":"spec"},
+  {"name":"Fabric presents","country":"UK","score":90,"basis":"spec"},
+  {"name":"Ultra","country":"US","score":88,"basis":"spec"},
+  {"name":"EDC","aliases":["Electric Daisy Carnival"],"country":"US","score":85,"basis":"spec"},
+  {"name":"Creamfields","country":"UK","score":84,"basis":"spec"}
+]

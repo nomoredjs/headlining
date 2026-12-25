@@ -1,0 +1,61 @@
+# headlin.ing
+
+Basketball-Reference for electronic music: every gig, festival and release for 35 DJs, scored on eight axes.
+
+## Run it
+
+Needs Node 20.9 or newer.
+
+```bash
+npm install
+npm run dev
+```
+
+Open http://localhost:3000. With no database configured, the site runs on the data bundled in `data/snapshot`.
+
+## Connect Supabase
+
+1. Open the Supabase SQL editor, paste in `supabase/schema.sql` and run it. It is safe on a new project and on one set up by an earlier version.
+2. Copy `.env.example` to `.env.local` and fill in the project URL and anon key.
+3. Load the bundled data, then the labels and lookup tables:
+
+   ```bash
+   npm run db:load -- --replace
+   npm run db:seed
+   ```
+
+   `--replace` deletes the existing gigs and releases for these artists first. Leave it off to keep them.
+
+## Refresh the data
+
+```bash
+npm run pipeline -- dom-dolla    # one artist
+npm run pipeline -- --all        # everyone, takes over an hour
+npm run db:export                # update data/snapshot from the database
+```
+
+To add an artist, add an entry to `data/seed/artists.json`, then run `npm run db:seed` and the pipeline for its slug. The Songkick ID is looked up for you. If the name is ambiguous the lookup refuses to guess, and you can set `songkick_id` in the entry yourself.
+
+| Data | Source |
+| --- | --- |
+| Gigs, venues, coordinates, lineups | Songkick |
+| Biography, awards, discography | Wikipedia |
+| Monthly listeners, total streams | kworb.net |
+| Scene Authority, DJ Mag rank | Hand-entered in `data/seed/artists.json` |
+
+Scrapers wait two seconds between requests to a site and stop if it refuses them. Resident Advisor, Concert Archives, Beatport and Instagram all refuse automated access, so they aren't used.
+
+## Deploy
+
+1. Import the repo into Vercel and add the two Supabase variables from `.env.local`.
+2. Run `supabase/lockdown.sql` in the SQL editor. Until you do, anyone with the anon key can edit your data.
+3. For weekly refreshes, add `NEXT_PUBLIC_SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` as GitHub Actions secrets. The job is in `.github/workflows/refresh-data.yml` and only runs from the default branch.
+
+## Checks
+
+```bash
+npm run typecheck
+npm run lint
+npm test
+npm run build
+```

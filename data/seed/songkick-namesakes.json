@@ -1,0 +1,19 @@
+{
+  "bonobo": { "before": "1999-01-01" },
+  "black-coffee": {
+    "venues": ["Penn State Arts Crawl 2011", "Flood City Music Festival 2011", "James Street Gastropub & Speakeasy",
+      "Club Café", "Hard Rock Café - Hong Kong", "Mango's", "The Brewery Tap", "The Victoria", "The Macbeth",
+      "Santos Bar", "Mehanata Bulgarian Bar"]
+  },
+  "fisher": { "before": "2018-01-01", "venues": ["The Crobar", "The Atria"] },
+  "dixon": {
+    "with": ["Kehlani", "The Tenors", "Cook", "Terry Reid Solo", "Post Human Era", "Mammoth Life",
+      "Jesse Malin", "The Poor Luckies", "Empire Slum", "500 Miles To Memphis", "Never the Bride", "Mekka",
+      "Frequently Faded"],
+    "venues": ["Megabite Chillout Lounge", "2b Asian Bistro", "Beach Place", "Hollywood Beach Theater",
+      "Da Big Kahuna", "Natura Coffee & Tea", "Riverside Theatre", "Whiskey Joe's Bar & Grill - Miami",
+      "Gg's Waterfront Grill", "The Pub", "City Place Plaza",
+      "Hooley House"],
+    "cities": ["West Palm Beach"]
+  }
+}

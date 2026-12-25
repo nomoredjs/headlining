@@ -45,26 +45,29 @@ export async function saveDirectory(): Promise<void> {
   await fs.writeFile(FILE, `{\n${lines.join(",\n")}\n}\n`);
 }
 
+const ELECTRONIC = /\b(dj|disc jockey|electronic|house|techno)\b/i;
+
 async function fromWikidata(name: string): Promise<string | null> {
-  const api = "https://www.wikidata.org/w/api.php?format=json&";
-  const search = JSON.parse(await fetchText(
-    `${api}action=wbsearchentities&language=en&type=item&limit=5&search=${encodeURIComponent(name)}`));
-  const ids: string[] = (search.search ?? []).map((r: { id: string }) => r.id);
-  if (!ids.length) return null;
-  const { entities } = JSON.parse(await fetchText(
-    `${api}action=wbgetentities&props=claims|labels&languages=en&ids=${ids.join("|")}`));
-  for (const id of ids) {
-    const songkick = entities?.[id]?.claims?.P3478?.[0]?.mainsnak?.datavalue?.value;
-    if (songkick && foldName(entities[id].labels?.en?.value ?? "") === foldName(name)) return songkick;
-  }
-  return null;
+  const query = `SELECT DISTINCT ?id ?about WHERE {
+    VALUES ?name { ${JSON.stringify(name)}@en ${JSON.stringify(name)}@mul }
+    ?item rdfs:label|skos:altLabel ?name; wdt:P3478 ?id; schema:description ?about.
+    FILTER(LANG(?about) = "en") }`;
+  const { results } = JSON.parse(await fetchText(
+    `https://query.wikidata.org/sparql?format=json&query=${encodeURIComponent(query)}`));
+  const rows = results.bindings as { id: { value: string }; about: { value: string } }[];
+  const ids = new Set(rows.filter((r) => ELECTRONIC.test(r.about.value)).map((r) => r.id.value));
+  return ids.size === 1 ? [...ids][0] : null;
 }
 
+/** Null when the evidence is thin or split between namesakes. A wrong ID is worse than none. */
 export async function resolveSongkickId(name: string): Promise<string | null> {
-  const known = (await load())[foldName(name)];
-  if (known) return Object.entries(known).sort((a, b) => b[1] - a[1])[0][0];
+  const known = Object.entries((await load())[foldName(name)] ?? {}).sort((a, b) => b[1] - a[1]);
+  const [best, next] = known;
+  if (best && best[1] >= 2 && best[1] >= 3 * (next?.[1] ?? 0)) return best[0];
+  if (next) return null;
   try {
-    return await fromWikidata(name);
+    const id = await fromWikidata(name);
+    return !best || best[0] === id ? id : null;
   } catch (err) {
     console.warn(`  Wikidata lookup failed: ${(err as Error).message}`);
     return null;

@@ -10,7 +10,7 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "db:seed": "tsx --env-file=.env.local scripts/seed-artists.ts && tsx --env-file=.env.local scripts/seed-labels.ts",
+    "db:seed": "tsx --env-file=.env.local scripts/seed-artists.ts && tsx --env-file=.env.local scripts/seed-labels.ts && tsx --env-file=.env.local scripts/seed-reference.ts",
     "db:load": "tsx --env-file=.env.local scripts/snapshot-load.ts",
     "db:export": "tsx --env-file=.env.local scripts/snapshot-export.ts",
     "pipeline": "tsx --env-file=.env.local scripts/pipeline.ts",

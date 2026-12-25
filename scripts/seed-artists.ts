@@ -7,6 +7,9 @@ async function main() {
   await upsertAll("artists",
     artists.map(({ slug, name, origin, genres, djmag_2025_position }) =>
       ({ slug, name, origin, genres, djmag_2025_position })), "slug");
+  // Upserted apart from the rest so an artist without a verified ID keeps whatever is stored.
+  await upsertAll("artists",
+    artists.flatMap(({ slug, name, songkick_id }) => (songkick_id ? [{ slug, name, songkick_id }] : [])), "slug");
 
   const ids = new Map((await selectAll<{ id: string; slug: string }>("artists", "id,slug")).map((a) => [a.slug, a.id]));
   const scored = new Set((await selectAll<{ artist_id: string }>("artist_scores", "artist_id")).map((s) => s.artist_id));

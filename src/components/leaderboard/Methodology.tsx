@@ -1,0 +1,48 @@
+import { AXIS_LABELS, WEIGHTS } from "@/lib/scoring";
+import { AXES, type Axis, type RankedArtist } from "@/lib/types";
+
+const BY_WEIGHT = [...AXES].sort((a, b) => WEIGHTS[b] - WEIGHTS[a]);
+
+/** Which axes are measured and which are judgement calls, read from the scores themselves. */
+function provenance(artists: RankedArtist[]) {
+  const computed = (axis: Axis) => artists.filter((a) => a.score.axis_sources?.[axis] === "computed").length;
+  const some = AXES.filter((axis) => computed(axis) > 0);
+  const none = AXES.filter((axis) => computed(axis) === 0);
+  const names = (list: Axis[]) => list.map((axis) => AXIS_LABELS[axis].full).join(", ");
+  return {
+    computed: some.map((axis) => `${AXIS_LABELS[axis].full} (${computed(axis)} of ${artists.length} artists)`).join(", "),
+    seeded: names(none),
+    allSeeded: some.length === 0,
+  };
+}
+
+export function Methodology({ artists }: { artists: RankedArtist[] }) {
+  const { computed, seeded, allSeeded } = provenance(artists);
+  return (
+    <div className="mt-8 rounded-lg border border-border bg-surface p-4">
+      <h3 className="mb-2 font-mono text-xs uppercase tracking-[0.1em] text-text">Methodology</h3>
+      <div className="flex max-w-4xl flex-col gap-2 font-mono text-[11px] leading-relaxed text-[#A0A0A0]">
+        <p>
+          Overall rating weighted:{" "}
+          {BY_WEIGHT.map((axis) => `${AXIS_LABELS[axis].full} (${Math.round(WEIGHTS[axis] * 100)}%)`).join(" + ")}.
+          Artists whose three best axes average 85 or more cannot fall below 78 overall, and 90 or more cannot
+          fall below 82.
+        </p>
+        <p>
+          {allSeeded
+            ? "All eight axes are currently scored by hand."
+            : `Computed from collected data: ${computed}. The rest are scored by hand${seeded ? `, including every artist's ${seeded}` : ""}.`}
+        </p>
+        <p>
+          Sources: Songkick for gig history, Wikipedia for discographies and awards, kworb.net for Spotify
+          numbers, DJ Mag Top 100 DJs 2025 for poll position. Editorial notes and trajectory badges are
+          editorial judgement.
+        </p>
+        <p>
+          DJM is the DJ Mag 2025 position. A dash means the artist was not in the top 100. The # column always
+          shows overall rank, whichever way the table is sorted.
+        </p>
+      </div>
+    </div>
+  );
+}

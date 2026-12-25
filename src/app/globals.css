@@ -2,8 +2,22 @@
 @tailwind components;
 @tailwind utilities;
 
-:root { color-scheme: dark; }
+:root {
+  color-scheme: dark;
+  --header-h: 56px;
+  /* Height of a sticky tab bar under the site header, used to offset an embedded leaderboard. */
+  --subnav-h: 45px;
+  scroll-padding-top: calc(var(--header-h) + 16px);
+}
+
+@layer base {
+  :focus-visible { outline: 2px solid #ff6b3d; outline-offset: 2px; }
+}
 
 ::-webkit-scrollbar { width: 6px; height: 6px; }
 ::-webkit-scrollbar-track { background: #0a0a0a; }
 ::-webkit-scrollbar-thumb { background: #333; border-radius: 3px; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after { animation: none !important; transition: none !important; }
+}

@@ -1,40 +1,69 @@
 import type { Billing, GigType } from "../../src/lib/types";
 
-const FESTIVAL_NAMES = [
-  "tomorrowland", "coachella", "ultra music", "ultra europe", "ultra miami", "edc", "electric daisy carnival",
-  "dekmantel", "sonar", "sónar", "movement", "creamfields", "crssd", "ade", "awakenings", "time warp",
-  "primavera", "glastonbury", "parklife", "loveland", "sziget", "exit festival", "junction 2",
-  "burning man", "day zero", "portola", "festival", "fest",
-];
-const STADIUMS = ["stadium", "estadio", "stade", "stadion", "ballpark"];
-const ARENAS = [
-  "madison square garden", "msg", "o2", "the o2", "alexandra palace", "ally pally", "wembley", "forum",
-  "arena", "warehouse project", "depot mayfield", "amphitheater", "amphitheatre", "red rocks", "coliseum",
-  "colosseum", "accor arena", "pavilion", "garden arena", "sphere",
-];
+// Checked against the venue names Songkick gives for the seeded artists' concerts.
+// Festivals arrive already labelled, so this only sorts single shows.
 
-/** Whole-word match, so "ade" doesn't fire on "Palisades" or "exit" on "Exit 9". */
-const mentions = (text: string, terms: string[]) =>
-  terms.some((t) => new RegExp(`(^|[^\\p{L}\\p{N}])${t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}($|[^\\p{L}\\p{N}])`, "iu").test(text));
+/** Whole words only, so "Domaine" isn't "domain" and "Showcase" isn't "show". */
+const words = (pattern: string) => new RegExp(`(?<![\\p{L}\\p{N}])(?:${pattern})(?![\\p{L}\\p{N}])`, "iu");
 
-export function inferGigType(eventName: string, venueName: string): GigType {
-  if (mentions(eventName, FESTIVAL_NAMES)) return "festival";
-  if (mentions(venueName, STADIUMS)) return "stadium";
-  if (mentions(venueName, ARENAS)) return "arena";
-  if (mentions(venueName, ["festival"])) return "festival";
+const FESTIVAL = words("festival|fest|weekender");
+/** Big rooms whose names don't say so, or say something else. */
+const LARGE = words([
+  "alexandra palace", "ally pally", "madison square garden", "msg", "td garden", "boston garden", "accor arena",
+  "warehouse project", "depot mayfield", "mayfield depot", "drumsheds", "cow palace", "red rocks", "festival hall",
+  "ziggo dome", "music media dome", "(?:kia|pne|vancouver|modigliani|mediolanum) forum", "music bowl",
+  "hollywood bowl", "milton keynes bowl", "malkin bowl", "civic auditorium", "rady shell", "campo pequeno",
+  "velodrom", "sphere",
+].join("|"));
+const SMALL = words([
+  "clubs?", "nightclub", "lounge", "bar", "ballroom", "theat(?:er|re)", "teatro", "hotel", "academy",
+  "o2 forum kentish town", "auditorium", "studios?", "car park", "skatepark", "shady park", "space park",
+  "observatory north park", "marquis park city", "arena wien", "de la warr pavilion", "national stadium",
+].join("|"));
+const STADIUM = words("stadium|estadio|estádio|stade|stadion|stadio|ballpark|petco park|wrigley field|parc olympique");
+const ARENA = words([
+  "[\\p{L}\\p{N}]*ar[eé]nas?", "the o2", "amphith?[eé]+[aâ]tre", "amphitheat(?:er|re)", "coliseum", "colosseum",
+  "pavilion", "pavilhão", "[\\p{L}]*expo", "expositions?", "exhibition", "convention", "conference cent(?:er|re)", "messe",
+  "palace of sports", "palacio de los deportes", "hala sportowa", "sportovní hala",
+].join("|"));
+const OUTDOOR = words([
+  "park", "parkland", "parc", "parque", "parco", "domain", "domaine (?:national )?de", "racecourse", "raceway",
+  "racetrack", "speedway", "hippodrome", "aut[oó]dromo", "airfield", "airport", "aerodrome", "showgrounds?",
+  "fairgrounds?", "recinto ferial", "exhibition ground", "playing fields", "botanic(?:al)? gardens?", "castle",
+  "farm", "estate", "ranch", "polo club", "winery", "plages?", "campovolo", "open air", "summerstage", "recreatiedomein",
+].join("|"));
+
+/**
+ * Outdoor sites hold arena-sized crowds. A long bill on one is a festival Songkick
+ * has listed as a concert.
+ */
+export function inferGigType(eventName: string, venueName: string, lineupSize = 1): GigType {
+  if (FESTIVAL.test(eventName) || lineupSize >= 50) return "festival";
+  if (LARGE.test(venueName)) return "arena";
+  if (words("polo club").test(venueName) || !SMALL.test(venueName)) {
+    if (STADIUM.test(venueName)) return "stadium";
+    if (OUTDOOR.test(venueName)) return lineupSize >= 10 ? "festival" : "arena";
+    if (ARENA.test(venueName)) return "arena";
+    if (FESTIVAL.test(venueName)) return "festival";
+  }
   return "club";
 }
 
+const isAlphabetical = (names: string[]) =>
+  names.every((n, i) => !i || names[i - 1].localeCompare(n, "en", { sensitivity: "base" }) <= 0);
+
 /**
- * Billing from published lineup order. Songkick lists the biggest names first, so this is
- * an estimate. Returns null when there's no order to read, e.g. a festival whose lineup
- * we haven't fetched. A concert listing the artist alone is their own show.
+ * Billing from Songkick's lineup order, only where that order means something.
+ * Concerts: the first act is the one Songkick labels "Headliner". Acts the listing leaves
+ * out of its billed names are support, and anything in between can't be told apart.
+ * Festivals: always null. Songkick sorts those lineups by the artists' popularity on
+ * Songkick (Shakira comes second at Coachella 2024), not by the poster.
  */
-export function inferBilling(kind: "concert" | "festival", position: number | null, size: number | null): Billing | null {
-  if (!position || !size) return null;
-  if (kind === "concert") return position === 1 ? "headliner" : "support";
-  if (size < 2) return null;
-  if (position <= 3 || position / size <= 0.1) return "headliner";
-  if (position / size <= 0.3) return "sub-headliner";
-  return "mid-card";
+export function inferBilling(
+  kind: "concert" | "festival", lineup: string[], position: number | null, billedWith: number | null,
+): Billing | null {
+  if (kind === "festival" || !position) return null;
+  // An alphabetical bill has no headliner slot.
+  if (position === 1) return lineup.length >= 4 && isAlphabetical(lineup) ? null : "headliner";
+  return billedWith != null && position > billedWith + 1 ? "support" : null;
 }
