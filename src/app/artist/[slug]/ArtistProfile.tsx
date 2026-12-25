@@ -7,7 +7,7 @@ import { Network } from "@/components/profile/Network";
 import { Overview } from "@/components/profile/Overview";
 import { Releases } from "@/components/profile/Releases";
 import type { Profile } from "@/lib/stats";
-import type { RankedArtist } from "@/lib/types";
+import type { AudienceStat, RankedArtist, TopTrack } from "@/lib/types";
 
 const TABS = ["overview", "gigs", "releases", "network", "leaderboard"] as const;
 type Tab = (typeof TABS)[number];
@@ -30,8 +30,8 @@ function currentTab(): Tab {
   return TABS.find((t) => t === tab) ?? "overview";
 }
 
-export function ArtistProfile({ artist, leaderboard, profile }: {
-  artist: RankedArtist; leaderboard: RankedArtist[]; profile: Profile;
+export function ArtistProfile({ artist, leaderboard, profile, audience, tracks }: {
+  artist: RankedArtist; leaderboard: RankedArtist[]; profile: Profile; audience: AudienceStat[]; tracks: TopTrack[];
 }) {
   const tab = useSyncExternalStore(subscribe, currentTab, () => "overview" as const);
   const top = useRef<HTMLDivElement>(null);
@@ -61,7 +61,7 @@ export function ArtistProfile({ artist, leaderboard, profile }: {
   };
 
   const panels: Record<Tab, () => React.ReactNode> = {
-    overview: () => <Overview artist={artist} profile={profile} leaderboard={leaderboard} />,
+    overview: () => <Overview artist={artist} profile={profile} leaderboard={leaderboard} audience={audience} tracks={tracks} />,
     gigs: () => <Gigs rows={profile.rows} places={profile.places} today={profile.today} name={artist.name} />,
     releases: () => (
       <Releases releases={profile.releases} summary={profile.releaseSummary} today={profile.today} name={artist.name} />

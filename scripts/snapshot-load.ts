@@ -25,6 +25,8 @@ async function main() {
   const relink = (rows: Row[]) => rows.map((r) => ({ ...strip(r), artist_id: localId.get(r.artist_id) }));
 
   await upsertAll("artist_scores", relink(await read("scores.json")), "artist_id,scored_at");
+  await upsertAll("audience_stats", relink(await read("audience.json")), "artist_id,date");
+  await upsertAll("top_tracks", relink(await read("tracks.json")), "artist_id,position");
 
   let gigCount = 0;
   let releaseCount = 0;

@@ -21,11 +21,13 @@ async function write(file: string, rows: Row[]) {
 const byArtist = (rows: Row[], artistId: unknown) => rows.filter((r) => r.artist_id === artistId);
 
 async function main() {
-  const [artists, scores, gigs, releases] = await Promise.all([
+  const [artists, scores, gigs, releases, audience, tracks] = await Promise.all([
     selectAll<Row>("artists", "*", {}, "slug"),
     selectAll<Row>("artist_scores"),
     selectAll<Row>("gigs"),
     selectAll<Row>("releases"),
+    selectAll<Row>("audience_stats"),
+    selectAll<Row>("top_tracks"),
   ]);
   const text = (row: Row, key: string) => String(row[key] ?? "");
   gigs.sort((a, b) => text(a, "date").localeCompare(text(b, "date")) || text(a, "venue_name").localeCompare(text(b, "venue_name")));
@@ -33,7 +35,14 @@ async function main() {
   const order = new Map(artists.map((a, i) => [a.id, i]));
   scores.sort((a, b) => order.get(a.artist_id)! - order.get(b.artist_id)! || text(a, "scored_at").localeCompare(text(b, "scored_at")));
 
+  const bySlug = (key: string) => (a: Row, b: Row) =>
+    order.get(a.artist_id)! - order.get(b.artist_id)! || text(a, key).localeCompare(text(b, key), "en", { numeric: true });
+  audience.sort(bySlug("date"));
+  tracks.sort(bySlug("position"));
+
   await write("artists.json", artists);
+  await write("audience.json", audience);
+  await write("tracks.json", tracks);
   await write("scores.json", scores);
   for (const artist of artists) {
     await write(`gigs/${artist.slug}.json`, byArtist(gigs, artist.id));

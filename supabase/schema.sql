@@ -31,6 +31,38 @@ ALTER TABLE artists ADD COLUMN IF NOT EXISTS spotify_id     TEXT;
 ALTER TABLE artists ADD COLUMN IF NOT EXISTS grammy         TEXT;
 ALTER TABLE artists ADD COLUMN IF NOT EXISTS aria           TEXT;
 ALTER TABLE artists ADD COLUMN IF NOT EXISTS label          TEXT;
+ALTER TABLE artists ADD COLUMN IF NOT EXISTS soundcloud_followers INTEGER;
+
+-- One row per artist per collection day. None of the sources publish history, so this is
+-- the only place growth over time can come from.
+CREATE TABLE IF NOT EXISTS audience_stats (
+  id                   UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  artist_id            UUID NOT NULL REFERENCES artists(id) ON DELETE CASCADE,
+  date                 DATE NOT NULL,
+  monthly_listeners    INTEGER,
+  peak_listeners       INTEGER,
+  total_streams        BIGINT,
+  daily_streams        INTEGER,
+  -- The day kworb.net last updated the stream counts.
+  streams_as_of        DATE,
+  soundcloud_followers INTEGER,
+  songkick_followers   INTEGER,
+  UNIQUE (artist_id, date)
+);
+
+-- Each artist's most streamed tracks as of the last run.
+CREATE TABLE IF NOT EXISTS top_tracks (
+  id            UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  artist_id     UUID NOT NULL REFERENCES artists(id) ON DELETE CASCADE,
+  position      INTEGER NOT NULL,
+  spotify_id    TEXT NOT NULL,
+  title         TEXT NOT NULL,
+  streams       BIGINT NOT NULL,
+  daily_streams INTEGER,
+  -- Credited as a guest or remixer rather than as the lead artist.
+  is_feature    BOOLEAN NOT NULL DEFAULT FALSE,
+  UNIQUE (artist_id, position)
+);
 
 CREATE TABLE IF NOT EXISTS artist_scores (
   id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),

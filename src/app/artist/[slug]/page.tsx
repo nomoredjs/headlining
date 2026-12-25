@@ -35,12 +35,15 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function ArtistPage({ params }: Props) {
   const bundle = await getArtistBundle((await params).slug);
   if (!bundle) notFound();
-  const { artist, gigs, leaderboard } = bundle;
+  const { artist, gigs, leaderboard, audience, tracks } = bundle;
   const today = todayUtc();
   return (
     <main>
       <Hero artist={artist} onTour={artist.is_touring !== false && isOnTour(gigs, today)} total={leaderboard.length} />
-      <ArtistProfile key={artist.slug} artist={artist} leaderboard={leaderboard} profile={buildProfile(bundle, today)} />
+      <ArtistProfile
+        key={artist.slug} artist={artist} leaderboard={leaderboard} profile={buildProfile(bundle, today)}
+        audience={audience} tracks={tracks}
+      />
     </main>
   );
 }

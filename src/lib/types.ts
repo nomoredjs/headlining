@@ -19,6 +19,7 @@ export interface Artist {
   spotify_monthly_listeners: number | null;
   spotify_id: string | null;
   total_streams: number | null;
+  soundcloud_followers: number | null;
   djmag_2025_position: number | null;
   is_touring: boolean | null;
   grammy: string | null;
@@ -85,6 +86,31 @@ export interface Release {
   source: string | null;
 }
 
+/** One collection day. Fields are null when that source had nothing for the artist. */
+export interface AudienceStat {
+  artist_id: string;
+  /** YYYY-MM-DD */
+  date: string;
+  monthly_listeners: number | null;
+  peak_listeners: number | null;
+  /** Includes tracks where the artist is a guest. */
+  total_streams: number | null;
+  daily_streams: number | null;
+  streams_as_of: string | null;
+  soundcloud_followers: number | null;
+  songkick_followers: number | null;
+}
+
+export interface TopTrack {
+  artist_id: string;
+  position: number;
+  spotify_id: string;
+  title: string;
+  streams: number;
+  daily_streams: number | null;
+  is_feature: boolean;
+}
+
 /** An artist with their latest score. `rank` is 1-based by overall. */
 export interface RankedArtist extends Artist {
   score: ArtistScore;
@@ -95,5 +121,9 @@ export interface ArtistBundle {
   artist: RankedArtist;
   gigs: Gig[];
   releases: Release[];
+  /** Oldest first. */
+  audience: AudienceStat[];
+  /** Most streamed first. */
+  tracks: TopTrack[];
   leaderboard: RankedArtist[];
 }

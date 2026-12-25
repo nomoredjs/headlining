@@ -5,7 +5,7 @@ DECLARE t TEXT;
 BEGIN
   FOREACH t IN ARRAY ARRAY['artists','artist_scores','gigs','releases','artist_connections',
     'venues','labels','label_roster','crews','crew_members','festivals','festival_lineups',
-    'venue_credibility','festival_credibility']
+    'venue_credibility','festival_credibility','audience_stats','top_tracks']
   LOOP
     EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', t);
     EXECUTE format('DROP POLICY IF EXISTS "public read" ON %I', t);

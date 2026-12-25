@@ -3,7 +3,7 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { cache } from "react";
-import type { Artist, ArtistBundle, ArtistScore, Gig, RankedArtist, Release } from "./types";
+import type { Artist, ArtistBundle, ArtistScore, AudienceStat, Gig, RankedArtist, Release, TopTrack } from "./types";
 
 // Two sources behind one interface: Supabase when it is configured, otherwise the
 // JSON snapshot in data/snapshot so a fresh clone works without any setup.
@@ -79,16 +79,20 @@ export const getArtistBundle = cache(async (slug: string): Promise<ArtistBundle 
   const artist = leaderboard.find((a) => a.slug === slug);
   if (!artist) return null;
 
-  const [gigs, releases] =
+  const [gigs, releases, audience, tracks] =
     dataSource === "supabase"
       ? await Promise.all([
           selectAll<Gig>("gigs", ["date", "id"], artist.id),
           selectAll<Release>("releases", ["title", "id"], artist.id),
+          selectAll<AudienceStat>("audience_stats", ["date"], artist.id),
+          selectAll<TopTrack>("top_tracks", ["position"], artist.id),
         ])
       : await Promise.all([
           readSnapshot<Gig[]>(`gigs/${artist.slug}.json`, []),
           readSnapshot<Release[]>(`releases/${artist.slug}.json`, []),
+          readSnapshot<AudienceStat[]>("audience.json", []).then((rows) => rows.filter((r) => r.artist_id === artist.id)),
+          readSnapshot<TopTrack[]>("tracks.json", []).then((rows) => rows.filter((r) => r.artist_id === artist.id)),
         ]);
 
-  return { artist, gigs, releases, leaderboard };
+  return { artist, gigs, releases, audience, tracks, leaderboard };
 });

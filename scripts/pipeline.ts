@@ -10,6 +10,7 @@ const STEPS = [
   { name: "Festival lineups", script: "enrich-lineups" },
   { name: "Missing coordinates", script: "backfill-geocode" },
   { name: "Artist details", script: "scrape-artist-meta" },
+  { name: "Streaming and followers", script: "scrape-streaming" },
   { name: "Releases", script: "scrape-releases" },
   { name: "Scores", script: "compute-scores" },
 ];

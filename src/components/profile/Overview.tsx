@@ -4,7 +4,8 @@ import { useMemo, useState } from "react";
 import { ScoreBreakdown, ScoreDiff } from "@/components/ScoreBars";
 import { ArtistRadar } from "@/components/charts/ArtistRadar";
 import type { Profile, StatCard } from "@/lib/stats";
-import type { RankedArtist } from "@/lib/types";
+import type { AudienceStat, RankedArtist, TopTrack } from "@/lib/types";
+import { Audience } from "./Audience";
 import { TopCities } from "./TopCities";
 import { TrajectoryChart } from "./TrajectoryChart";
 import { WorldMap } from "./WorldMap";
@@ -75,8 +76,8 @@ function ArtistDna({ artist, leaderboard }: { artist: RankedArtist; leaderboard:
   );
 }
 
-export function Overview({ artist, profile, leaderboard }: {
-  artist: RankedArtist; profile: Profile; leaderboard: RankedArtist[];
+export function Overview({ artist, profile, leaderboard, audience, tracks }: {
+  artist: RankedArtist; profile: Profile; leaderboard: RankedArtist[]; audience: AudienceStat[]; tracks: TopTrack[];
 }) {
   const { rows, places, today } = profile;
   const played = useMemo(() => rows.filter((r) => r.date < today), [rows, today]);
@@ -95,6 +96,7 @@ export function Overview({ artist, profile, leaderboard }: {
           </Empty>
         )}
       </div>
+      <Audience history={audience} tracks={tracks} name={artist.name} />
       {rows.length > 0 && <WorldMap rows={rows} places={places} today={today} />}
       <TopCities rows={played} places={places} />
     </div>
