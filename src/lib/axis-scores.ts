@@ -11,7 +11,7 @@ import { AXES, type Artist, type Axis, type Gig, type Release, type Trajectory }
 export type AxisScores = Record<Axis, number>;
 export type ScoreGig = Pick<Gig, "date" | "venue_name" | "venue_city" | "venue_country" | "event_name" |
   "billing_position" | "gig_type" | "co_artists">;
-export type ScoreRelease = Pick<Release, "release_year" | "label" | "collaborators" | "chart_positions">;
+export type ScoreRelease = Pick<Release, "release_type" | "release_year" | "label" | "collaborators" | "chart_positions">;
 export type ScoreArtist = Pick<Artist, "name" | "origin" | "instagram_followers" |
   "soundcloud_followers" | "spotify_monthly_listeners" | "total_streams">;
 
@@ -145,7 +145,8 @@ export function collectInputs(artist: ScoreArtist, allGigs: ScoreGig[], releases
     b2bs: gigs.filter((g) => g.billing_position === "b2b" || /\bb2b\b/i.test(g.event_name ?? "")).length,
     collaborators: distinct(releases.flatMap((r) => r.collaborators)),
     coArtistRating: ratings.length ? mean(ratings) : null,
-    releases: releases.length,
+    // A remix of someone else's track counts for a third of a release.
+    releases: releases.reduce((n, r) => n + (r.release_type === "remix" ? 1 / 3 : 1), 0),
     releasesPerYear: releases.filter((r) => (r.release_year ?? 0) >= firstRecentYear).length / 3,
     chartingReleases: releases.filter((r) => Object.keys(r.chart_positions ?? {}).length).length,
     releaseLabels: distinct(releases.map((r) => r.label)) || null,

@@ -693,17 +693,11 @@ function applyAwards(releases: WikiRelease[], awards: Award[], name: string): vo
     r.is_award_nominated = mine.length > 0;
     r.awards = mine.filter((a) => a.won).map((a) => `${shortBody(a.body)}${a.year ? ` ${a.year}` : ""}: ${a.category}`);
 
-    const rank = (a: Award) => {
-      const i = HEADLINE_AWARDS.indexOf(shortBody(a.body));
-      if (i >= 0) return a.won ? i : i === 0 ? 4 : 10 + i;
-      return a.won ? 5 : 15;
-    };
-    const best = [...mine].sort((a, b) => rank(a) - rank(b))[0];
-    const [chart, peak] = Object.entries(r.chart_positions).sort((a, b) => a[1] - b[1])[0] ?? [];
-    const level = (c: string) => (/diamond/i.test(c) ? 1000 : /platinum/i.test(c) ? 100 : /gold/i.test(c) ? 10 : 1) * (parseInt(c, 10) || 1);
-    const cert = [...r.certifications].sort((a, b) => level(b) - level(a))[0];
-    const facts = [best && `${shortBody(best.body)} ${best.won ? "winner" : "nominee"}`, chart && `${chart} #${peak}`, cert].filter(Boolean);
-    if (facts.length) r.notable = facts.join(", ");
+    const rank = (a: Award) => (HEADLINE_AWARDS.indexOf(shortBody(a.body)) + HEADLINE_AWARDS.length + 1) % (HEADLINE_AWARDS.length + 1);
+    // Wins, chart peaks and certifications have fields of their own.
+    const wonBodies = new Set(mine.filter((a) => a.won).map((a) => a.body));
+    const nomination = mine.filter((a) => !a.won && !wonBodies.has(a.body)).sort((a, b) => rank(a) - rank(b))[0];
+    if (nomination) r.notable = [r.notable, `${shortBody(nomination.body)} nominee`].filter(Boolean).join(", ");
   }
 }
 
