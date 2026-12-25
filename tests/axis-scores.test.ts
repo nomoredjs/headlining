@@ -32,6 +32,7 @@ describe("geo", () => {
   it("reads Songkick countries and origins", () => {
     expect(continentOf("US")).toBe("North America");
     expect(continentOf("UK")).toBe("Europe");
+    expect(continentOf("Korea, Republic Of")).toBe("Asia");
     expect(continentOf("Nowhere")).toBeNull();
     expect(continentOfOrigin("Melbourne, Australia")).toBe("Oceania");
     expect(continentOfOrigin("Chile/Germany")).toBe("Europe");
@@ -44,7 +45,7 @@ const ctx: ScoringContext = {
   festivalScore: (name) => festival(name) ?? 60,
   ratingOf: (name) => (name === "Tracked" ? 80 : null),
 };
-const artist = { name: "Me", origin: "UK", instagram_followers: null, spotify_monthly_listeners: null, total_streams: null };
+const artist = { name: "Me", origin: "UK", instagram_followers: null, soundcloud_followers: null, spotify_monthly_listeners: null, total_streams: null };
 const gig = (g: Partial<ScoreGig>): ScoreGig => ({
   date: "2026-06-01", venue_name: "Fabric", venue_city: "London", venue_country: "UK", event_name: null,
   billing_position: null, gig_type: "club", co_artists: [], ...g,
@@ -58,8 +59,9 @@ describe("collectInputs", () => {
       gig({ gig_type: "festival", event_name: "Coachella 2026", billing_position: "headliner" }),
     ], [], ctx);
     expect(i.gigs).toBe(2);
-    expect(i.festivalHeadlinerPct).toBe(1);
-    expect(collectInputs(artist, [gig({ gig_type: "festival" })], [], ctx).festivalHeadlinerPct).toBeNull();
+    const unknown = collectInputs(artist, [gig({ gig_type: "festival" })], [], ctx).festivalHeadlinerPct;
+    expect(unknown).toBe(0.5);
+    expect(i.festivalHeadlinerPct).toBeGreaterThan(unknown);
   });
   it("finds residencies, travel and distinct co-artists", () => {
     const i = collectInputs(artist, [
@@ -74,7 +76,7 @@ const base: AxisInputs = {
   gigs: 200, festivalGigs: 60, festivalsPerYear: 10, festivalCredibility: 70, festivalHeadlinerPct: 0.4, festivalMomentum: 0.5,
   clubGigs: 120, clubCredibility: 60, clubVenues: 70, residencies: 2, countries: 20, continents: 4, countryEntropy: 2, awayPct: 0.4,
   lineups: 80, coArtists: 200, b2bs: 1, collaborators: 5, coArtistRating: 80, releases: 30, releasesPerYear: 3,
-  chartingReleases: 4, releaseLabels: 5, instagram: 500_000, spotify: 1_000_000, totalStreams: 100_000_000,
+  chartingReleases: 4, releaseLabels: 5, instagram: 500_000, soundcloud: 300_000, spotify: 1_000_000, totalStreams: 100_000_000,
 };
 
 describe("curves", () => {
@@ -89,7 +91,7 @@ describe("curves", () => {
     }
   });
   it("follow the documented listener benchmarks", () => {
-    const at = (spotify: number) => CURVES.streaming.score({ ...base, spotify });
+    const at = (spotify: number) => CURVES.streaming.score({ ...base, spotify, totalStreams: null });
     expect(at(9_000_000)).toBeGreaterThan(90);
     expect(Math.abs(at(5_600_000) - 85)).toBeLessThan(2);
     expect(Math.abs(at(2_000_000) - 72)).toBeLessThan(2);
@@ -100,9 +102,14 @@ describe("curves", () => {
 describe("scoreAxes", () => {
   const seed = { festival: 90, club: 95, social: 45, streaming: 35, releases: 80, geographic: 78, connectivity: 82, scene_authority: 98 };
   it("keeps the hand score, marked seed, when there isn't enough data", () => {
-    const { scores, sources } = scoreAxes({ ...base, festivalGigs: 1, instagram: null, spotify: null }, seed);
+    const { scores, sources } = scoreAxes({ ...base, festivalGigs: 1, instagram: null, soundcloud: null, spotify: null }, seed);
     expect(scores).toMatchObject({ festival: 90, social: 45, streaming: 35, scene_authority: 98 });
     expect(sources).toMatchObject({ festival: "seed", streaming: "seed", club: "computed", scene_authority: "seed" });
+  });
+  it("doesn't build the social score from Spotify alone", () => {
+    const followers = { ...base, instagram: null, soundcloud: null };
+    expect(scoreAxes(followers, seed).sources.social).toBe("seed");
+    expect(scoreAxes({ ...followers, soundcloud: 300_000 }, seed).sources.social).toBe("computed");
   });
   it("trusts thin data less", () => {
     const gap = (clubGigs: number) => {

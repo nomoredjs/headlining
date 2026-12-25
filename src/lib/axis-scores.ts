@@ -12,7 +12,8 @@ export type AxisScores = Record<Axis, number>;
 export type ScoreGig = Pick<Gig, "date" | "venue_name" | "venue_city" | "venue_country" | "event_name" |
   "billing_position" | "gig_type" | "co_artists">;
 export type ScoreRelease = Pick<Release, "release_year" | "label" | "collaborators" | "chart_positions">;
-export type ScoreArtist = Pick<Artist, "name" | "origin" | "instagram_followers" | "spotify_monthly_listeners" | "total_streams">;
+export type ScoreArtist = Pick<Artist, "name" | "origin" | "instagram_followers" |
+  "soundcloud_followers" | "spotify_monthly_listeners" | "total_streams">;
 
 export interface ScoringContext {
   /** YYYY-MM-DD. Gigs after this date don't count yet. */
@@ -56,8 +57,8 @@ export interface AxisInputs {
   festivalGigs: number;
   festivalsPerYear: number;
   festivalCredibility: number;
-  /** null when no festival has a known billing position. */
-  festivalHeadlinerPct: number | null;
+  /** Of festivals with a known billing. Starts from 0.5 so that one known slot can't decide it. */
+  festivalHeadlinerPct: number;
   /** Share of the last two years' festivals that fall in the last 12 months. 0.5 is flat. */
   festivalMomentum: number;
   clubGigs: number;
@@ -78,8 +79,10 @@ export interface AxisInputs {
   releases: number;
   releasesPerYear: number;
   chartingReleases: number;
-  releaseLabels: number;
+  /** null when the sources don't name labels for any release. */
+  releaseLabels: number | null;
   instagram: number | null;
+  soundcloud: number | null;
   spotify: number | null;
   totalStreams: number | null;
 }
@@ -127,7 +130,7 @@ export function collectInputs(artist: ScoreArtist, allGigs: ScoreGig[], releases
     festivalGigs: festivals.length,
     festivalsPerYear: festivals.filter((g) => g.date > y3).length / 3,
     festivalCredibility: mean(festivals.map((g) => ctx.festivalScore(g.event_name ?? g.venue_name))),
-    festivalHeadlinerPct: billed.length ? billed.filter((g) => g.billing_position === "headliner").length / billed.length : null,
+    festivalHeadlinerPct: (billed.filter((g) => g.billing_position === "headliner").length + 5) / (billed.length + 10),
     festivalMomentum: (lastYear + 2) / (lastYear + yearBefore + 4),
     clubGigs: clubs.length,
     clubCredibility: mean(clubs.map((g) => ctx.venueScore(g.venue_name, g.venue_city))),
@@ -145,8 +148,9 @@ export function collectInputs(artist: ScoreArtist, allGigs: ScoreGig[], releases
     releases: releases.length,
     releasesPerYear: releases.filter((r) => (r.release_year ?? 0) >= firstRecentYear).length / 3,
     chartingReleases: releases.filter((r) => Object.keys(r.chart_positions ?? {}).length).length,
-    releaseLabels: distinct(releases.map((r) => r.label)),
+    releaseLabels: distinct(releases.map((r) => r.label)) || null,
     instagram: artist.instagram_followers,
+    soundcloud: artist.soundcloud_followers,
     spotify: artist.spotify_monthly_listeners,
     totalStreams: artist.total_streams,
   };
@@ -156,12 +160,21 @@ export function collectInputs(artist: ScoreArtist, allGigs: ScoreGig[], releases
 
 /** 0 at 0, approaching 1. Reaches 63% at k and 86% at 2k. */
 const rise = (x: number, k: number) => 1 - Math.exp(-x / k);
+/** S-curve from 0 to 1, 0.5 at mid. For averages that all sit in a narrow band. */
+const step = (x: number, mid: number, width: number) => 1 / (1 + Math.exp((mid - x) / width));
 const span = (x: number, lo: number, hi: number) => lo + (hi - lo) * x;
 /** Straight line in log10(x), easing into the 0 and 100 limits instead of cutting off. */
 const logLine = (x: number, at: number, score: number, perTenfold: number) => {
   const y = score + perTenfold * Math.log10(Math.max(x, 1) / at);
   return y > 90 ? 100 - 10 * Math.exp((90 - y) / 10) : Math.max(0, y);
 };
+
+/** Weighted average of the signals that exist. */
+function average(signals: [score: number | null, weight: number][]): number {
+  const known = signals.filter((x): x is [number, number] => Boolean(x[0]));
+  const total = known.reduce((sum, [, w]) => sum + w, 0);
+  return total ? known.reduce((sum, [score, w]) => sum + score * w, 0) / total : 0;
+}
 
 type ComputedAxis = Exclude<Axis, "scene_authority">;
 interface Curve {
@@ -176,46 +189,52 @@ interface Curve {
 
 export const CURVES: Record<ComputedAxis, Curve> = {
   festival: {
-    evidence: (i) => i.festivalGigs, enough: 5, half: 40,
+    evidence: (i) => i.festivalGigs, enough: 5, half: 60,
     score: (i) => span(
-      0.35 * rise(i.festivalsPerYear, 12) + 0.2 * rise(i.festivalGigs, 60) +
-      0.25 * (i.festivalCredibility / 100) + 0.1 * (i.festivalHeadlinerPct ?? 0.5) + 0.1 * i.festivalMomentum, 55, 105),
+      0.5 * rise(i.festivalsPerYear, 12) + 0.2 * rise(i.festivalGigs, 100) + 0.1 * step(i.festivalCredibility, 70, 5) +
+      0.1 * i.festivalHeadlinerPct + 0.1 * i.festivalMomentum, 66, 101),
   },
   club: {
-    evidence: (i) => i.clubGigs, enough: 10, half: 150,
+    evidence: (i) => i.clubGigs, enough: 10, half: 200,
     score: (i) => span(
-      0.35 * rise(i.clubGigs, 200) + 0.3 * (i.clubCredibility / 100) +
-      0.2 * rise(i.residencies, 4) + 0.15 * rise(i.clubVenues, 120), 55, 105),
+      0.55 * step(i.clubCredibility, 57, 3) + 0.15 * rise(i.clubGigs, 200) +
+      0.2 * rise(i.residencies, 5) + 0.1 * rise(i.clubVenues, 120), 70, 99),
   },
+  // Spotify listeners refine this axis but can't carry it, or it would just repeat streaming.
+  // Instagram counts for more evidence than SoundCloud: the spec's benchmarks are in Instagram followers.
   social: {
-    evidence: (i) => (i.instagram ? 1 : 0) + (i.spotify ? 1 : 0), enough: 1, half: 1,
-    score: (i) => {
-      const ig = i.instagram && logLine(i.instagram, 700_000, 82, 26);
-      const spotify = i.spotify && logLine(i.spotify, 500_000, 72, 16);
-      return ig && spotify ? 0.7 * ig + 0.3 * spotify : ig || spotify || 0;
-    },
+    evidence: (i) => (i.instagram ? 2 : 0) + (i.soundcloud ? 1 : 0), enough: 1, half: 1,
+    score: (i) => average([
+      [i.instagram && logLine(i.instagram, 700_000, 82, 26), 0.6],
+      [i.soundcloud && logLine(i.soundcloud, 350_000, 77, 20), 0.3],
+      [i.spotify && logLine(i.spotify, 500_000, 72, 16), 0.2],
+    ]),
   },
+  // The listener line runs through the spec's benchmarks: 52 under 1M, 72 at 1-4M, 85 at 4-8M, 92 from 8M.
   streaming: {
-    evidence: (i) => (i.spotify ? 1 : 0), enough: 1, half: 0,
-    score: (i) => logLine(i.spotify ?? 0, 2_000_000, 72, 28.6),
+    evidence: (i) => (i.spotify ? 2 : 0) + (i.totalStreams ? 1 : 0), enough: 2, half: 1,
+    score: (i) => average([
+      [i.spotify && logLine(i.spotify, 2_000_000, 72, 28.6), 0.7],
+      [i.totalStreams && logLine(i.totalStreams, 500_000_000, 74, 25), 0.3],
+    ]),
   },
   releases: {
-    evidence: (i) => i.releases, enough: 5, half: 20,
+    evidence: (i) => i.releases, enough: 5, half: 60,
     score: (i) => span(
-      0.4 * rise(i.releases, 40) + 0.2 * rise(i.releasesPerYear, 5) +
-      0.25 * rise(i.chartingReleases, 8) + 0.15 * rise(i.releaseLabels, 8), 60, 95),
+      0.6 * rise(i.releases, 50) + 0.1 * rise(i.releasesPerYear, 5) +
+      0.15 * rise(i.chartingReleases, 8) + 0.15 * (i.releaseLabels === null ? 0.5 : rise(i.releaseLabels, 10)), 65, 95),
   },
   geographic: {
-    evidence: (i) => i.gigs, enough: 20, half: 50,
+    evidence: (i) => i.gigs, enough: 20, half: 100,
     score: (i) => span(
-      0.45 * rise(i.countries, 25) + 0.15 * (i.continents / 6) +
-      0.25 * rise(i.countryEntropy, 2) + 0.15 * i.awayPct, 60, 100),
+      0.6 * rise(i.countries, 25) + 0.1 * (i.continents / 6) +
+      0.2 * rise(i.countryEntropy, 2) + 0.1 * i.awayPct, 55, 99),
   },
   connectivity: {
     evidence: (i) => i.lineups, enough: 10, half: 60,
     score: (i) => span(
-      0.5 * rise(i.coArtists, 400) + 0.15 * rise(i.collaborators, 15) + 0.1 * rise(i.b2bs, 5) +
-      0.25 * ((i.coArtistRating ?? 70) / 100), 60, 100),
+      0.6 * rise(i.coArtists, 600) + 0.1 * rise(i.collaborators, 15) + 0.1 * rise(i.b2bs, 5) +
+      0.2 * step(i.coArtistRating ?? 80, 80, 3), 72, 98),
   },
 };
 

@@ -208,25 +208,26 @@ export function trajectory(gigs: Gig[], today: string): YearPoint[] {
 
 export interface Place { city: string; country: string | null; lat: number | null; lng: number | null }
 
+/** Sent for every gig, some artists have over 1,000, so empty fields are left out. */
 export interface GigRow {
-  id: string;
   date: string;
-  end: string | null;
+  end?: string;
   /** Festival name for festivals, venue otherwise. */
   title: string;
   /** The other one of the two, when known and different. */
-  sub: string | null;
+  sub?: string;
   /** Index into places. */
-  place: number | null;
-  type: GigType | null;
-  billing: Billing | null;
-  url: string | null;
-  with: string[];
-  withMore: number;
-  residency: boolean;
+  place?: number;
+  type?: GigType;
+  billing?: Billing;
+  url?: string;
+  /** Up to three names from the lineup, and how many more there are. */
+  with?: string[];
+  more?: number;
+  residency?: true;
 }
 
-/** Full lineups stay on the server. Rows carry three names and a count. Newest first. */
+/** Full lineups stay on the server. Newest first. */
 export function gigRows(gigs: Gig[], artist: string): { rows: GigRow[]; places: Place[] } {
   const places: Place[] = [];
   const index = new Map<string, number>();
@@ -235,7 +236,7 @@ export function gigRows(gigs: Gig[], artist: string): { rows: GigRow[]; places: 
 
   const rows = [...gigs].sort((a, b) => b.date.localeCompare(a.date)).map((g): GigRow => {
     const key = cityKey(g);
-    let place: number | null = null;
+    let place: number | undefined;
     if (key) {
       place = index.get(key) ?? places.length;
       if (place === places.length) {
@@ -253,11 +254,16 @@ export function gigRows(gigs: Gig[], artist: string): { rows: GigRow[]; places: 
     const other = title === event ? (isTba(g.venue_name) ? null : venue) : event;
     const others = g.co_artists.filter((n) => fold(n) !== self);
     return {
-      id: g.id, date: g.date, end: g.date_end, title,
-      sub: other && fold(other) !== fold(title) ? other : null,
-      place, type: g.gig_type, billing: g.billing_position, url: g.source_url,
-      with: others.slice(0, 3), withMore: Math.max(0, others.length - 3),
-      residency: resident.has(g.id),
+      date: g.date, title,
+      ...(g.date_end && { end: g.date_end }),
+      ...(other && fold(other) !== fold(title) && { sub: other }),
+      ...(place !== undefined && { place }),
+      ...(g.gig_type && { type: g.gig_type }),
+      ...(g.billing_position && { billing: g.billing_position }),
+      ...(g.source_url && { url: g.source_url }),
+      ...(others.length && { with: others.slice(0, 3) }),
+      ...(others.length > 3 && { more: others.length - 3 }),
+      ...(resident.has(g.id) && { residency: true as const }),
     };
   });
   return { rows, places };
@@ -270,7 +276,7 @@ export interface CityStat extends Place {
 
 /** Cities by number of shows, each with its venues. Used by the map and the city ranking. */
 export function cityStats(rows: GigRow[], places: Place[]): CityStat[] {
-  return [...groupBy(rows, (r) => (r.place === null ? null : String(r.place))).entries()]
+  return [...groupBy(rows, (r) => (r.place === undefined ? null : String(r.place))).entries()]
     .map(([place, shows]) => {
       const venues = [...groupBy(shows, (r) => fold(r.title)).values()]
         .map((v): CityVenue => {
@@ -278,8 +284,8 @@ export function cityStats(rows: GigRow[], places: Place[]): CityStat[] {
           const billings = new Set(v.map((r) => r.billing));
           return {
             name: v[0].title, count: v.length, from: dates[0], to: dates[dates.length - 1],
-            billing: billings.size === 1 ? v[0].billing : null,
-            residency: v.some((r) => r.residency),
+            billing: (billings.size === 1 && v[0].billing) || null,
+            residency: v.some((r) => r.residency === true),
           };
         })
         .sort((a, b) => b.count - a.count || b.to.localeCompare(a.to));
@@ -312,7 +318,8 @@ export function coArtists(gigs: Gig[], artist: string, slugs?: Map<string, strin
     const size = Math.max(g.lineup_size ?? 0, g.co_artists.length + 1);
     const unique = new Map(g.co_artists.map((n) => [fold(n), n.trim()]));
     for (const [key, name] of unique) {
-      if (!key || key === self) continue;
+      // Songkick sometimes lists the club itself as a performer.
+      if (!key || key === self || key === fold(g.venue_name)) continue;
       const entry = seen.get(key) ?? { name, small: [], big: [] };
       (size > BIG_LINEUP ? entry.big : entry.small).push(g);
       seen.set(key, entry);
@@ -384,13 +391,24 @@ export interface ResidencyPartners {
   venue: string; city: string | null; years: string; nights: number; partners: { name: string; shared: number; slug: string | null }[];
 }
 
+/** [2010, 2011, 2012, 2016] to "2010–2012, 2016" */
+function yearSpans(years: number[]): string {
+  const spans: [number, number][] = [];
+  for (const y of years) {
+    const last = spans[spans.length - 1];
+    if (last && y === last[1] + 1) last[1] = y;
+    else spans.push([y, y]);
+  }
+  return spans.map(([from, to]) => (from === to ? from : `${from}–${to}`)).join(", ");
+}
+
 /** Who else was on the bill during residencies, one entry per venue. */
 export function residencyPartners(gigs: Gig[], artist: string, slugs: Map<string, string>): ResidencyPartners[] {
   return [...groupBy(residencies(gigs), (r) => venueKey(r.gigs[0])).values()]
     .map((runs) => {
       const years = runs.map((r) => r.year).sort((a, b) => a - b);
       return {
-        venue: runs[0].venue, city: runs[0].city, years: years.join(", "),
+        venue: runs[0].venue, city: runs[0].city, years: yearSpans(years),
         nights: runs.reduce((sum, r) => sum + r.nights, 0),
         partners: coArtists(runs.flatMap((r) => r.gigs), artist, slugs).slice(0, 5)
           .map(({ name, shared, big, slug }) => ({ name, shared: shared + big, slug })),
@@ -429,7 +447,7 @@ export function releaseRows(releases: Release[], artist: string): ReleaseRow[] {
 export interface ReleaseSummary { total: number; numberOnes: number; awards: number; labels: string[] }
 
 export function releaseSummary(releases: Release[], artist: Pick<Artist, "label" | "labels">): ReleaseSummary {
-  const labels = uniq([...releases.map((r) => r.label), artist.label, ...artist.labels]);
+  const labels = uniq([...releases.map((r) => r.label), ...(artist.labels.length ? artist.labels : [artist.label])]);
   return {
     total: releases.length,
     numberOnes: releases.reduce((n, r) => n + Object.values(r.chart_positions ?? {}).filter((p) => p === 1).length, 0),

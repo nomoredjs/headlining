@@ -13,12 +13,13 @@ const LARGE = words([
   "warehouse project", "depot mayfield", "mayfield depot", "drumsheds", "cow palace", "red rocks", "festival hall",
   "ziggo dome", "music media dome", "(?:kia|pne|vancouver|modigliani|mediolanum) forum", "music bowl",
   "hollywood bowl", "milton keynes bowl", "malkin bowl", "civic auditorium", "rady shell", "campo pequeno",
-  "velodrom", "sphere",
+  "velodrom", "sphere", "zénith",
 ].join("|"));
 const SMALL = words([
   "clubs?", "nightclub", "lounge", "bar", "ballroom", "theat(?:er|re)", "teatro", "hotel", "academy",
   "o2 forum kentish town", "auditorium", "studios?", "car park", "skatepark", "shady park", "space park",
-  "observatory north park", "marquis park city", "arena wien", "de la warr pavilion", "national stadium",
+  "observatory north park", "marquis park city", "park city live", "arena wien", "ibiza",
+  "^castle$", "^the amphitheatre$", "de la warr pavilion", "national stadium",
 ].join("|"));
 const STADIUM = words("stadium|estadio|estádio|stade|stadion|stadio|ballpark|petco park|wrigley field|parc olympique");
 const ARENA = words([
@@ -30,7 +31,7 @@ const OUTDOOR = words([
   "park", "parkland", "parc", "parque", "parco", "domain", "domaine (?:national )?de", "racecourse", "raceway",
   "racetrack", "speedway", "hippodrome", "aut[oó]dromo", "airfield", "airport", "aerodrome", "showgrounds?",
   "fairgrounds?", "recinto ferial", "exhibition ground", "playing fields", "botanic(?:al)? gardens?", "castle",
-  "farm", "estate", "ranch", "polo club", "winery", "plages?", "campovolo", "open air", "summerstage", "recreatiedomein",
+  "farm", "estate", "common", "docklands", "brighton beach", "ranch", "polo club", "winery", "plages?", "campovolo", "open air", "summerstage", "recreatiedomein",
 ].join("|"));
 
 /**
@@ -38,13 +39,13 @@ const OUTDOOR = words([
  * has listed as a concert.
  */
 export function inferGigType(eventName: string, venueName: string, lineupSize = 1): GigType {
-  if (FESTIVAL.test(eventName) || lineupSize >= 50) return "festival";
+  if (FESTIVAL.test(eventName)) return "festival";
   if (LARGE.test(venueName)) return "arena";
   if (words("polo club").test(venueName) || !SMALL.test(venueName)) {
     if (STADIUM.test(venueName)) return "stadium";
     if (OUTDOOR.test(venueName)) return lineupSize >= 10 ? "festival" : "arena";
     if (ARENA.test(venueName)) return "arena";
-    if (FESTIVAL.test(venueName)) return "festival";
+    if (FESTIVAL.test(venueName) || lineupSize >= 50) return "festival";
   }
   return "club";
 }

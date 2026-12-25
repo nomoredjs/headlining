@@ -8,7 +8,7 @@ export function Heading({ children, className = "mb-4" }: { children: React.Reac
 
 export function Empty({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <div className={`${CARD} border-dashed px-6 py-10 text-center`}>
+    <div className={`${CARD} flex flex-col justify-center border-dashed px-6 py-10 text-center`}>
       <p className="font-bold">{title}</p>
       <p className="mx-auto mt-1 max-w-md text-sm leading-relaxed text-muted">{children}</p>
     </div>

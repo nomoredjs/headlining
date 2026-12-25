@@ -111,6 +111,7 @@ export interface Identity {
   places: string[];
   genres: string[];
   labels: { name: string; current: boolean }[];
+  aliases: string[];
   /** Short description plus opening paragraph. */
   lead: string;
 }
@@ -193,6 +194,7 @@ export function parseIdentity($: Doc, name: string): Identity {
     labels: cellItems($, label).map((item) => ({
       name: clean(item.replace(/\([^)]*\)/g, "")), current: /present\)/.test(item),
     })).filter((l) => l.name),
+    aliases: cellItems($, infoboxCell($, /^also known as$/i)),
     lead,
   };
 }
@@ -278,7 +280,7 @@ export function parseAwards($: Doc): Award[] {
     const year = findColumn(t, /^year/i);
     for (const row of t.rows) {
       const outcome = row[result]?.text ?? "";
-      const won = /^(won|winner|awarded)\b/i.test(outcome);
+      const won = /^(won|winner)\b/i.test(outcome);
       if (!won && !/^(nominated|shortlisted|pending)\b/i.test(outcome)) continue;
       awards.push({
         // With no separate category column, "Award" holds the category and the heading names the awards.
@@ -300,7 +302,10 @@ export function summarizeAwards($: Doc, awards: Award[], kind: "grammy" | "aria"
   const name = kind === "grammy" ? /\bgrammy/i : /\bARIA\b/;
   const rows = awards.filter((a) => name.test(a.body) && !/latin/i.test(a.body));
   const wins = rows.filter((a) => a.won).length;
-  if (rows.length) return wins ? `${plural(wins, "win")} (${plural(rows.length, "nomination")})` : plural(rows.length, "nomination");
+  if (rows.length) {
+    if (!wins) return plural(rows.length, "nomination");
+    return plural(wins, "win") + (rows.length > wins ? ` (${plural(rows.length, "nomination")})` : "");
+  }
   if (kind === "aria") return null;
 
   // Some articles only mention it in the text, which is enough for a status but not a count.
@@ -346,7 +351,7 @@ interface Context {
 
 const YEAR = "(?:19|20)\\d\\d";
 const DASH = /\s+(?:--|[–—-])\s+/;
-const REMIX = /\b(re-?mix(es|ed)?|rmx|re-?edit|edit|rework|bootleg|dub|mix|version|reconstruct\w*|vip)\b/i;
+const REMIX = /\b(re-?mix(es|ed)?|rmx|re-?edit|edit|rework|bootleg|dub|mix|version|reconstruct\w*|retouch|rerub|vip)\b/i;
 const FEATURING = /^(?:feat(?:uring|\.)?|ft\.?|with|w\/|collaboration with|vs\.?)\s+/i;
 
 /** What a discography heading says about the releases below it. */
@@ -369,12 +374,13 @@ const mentions = (text: string, name: string) => foldName(text).includes(foldNam
 
 /** Splits "A, B & C feat. D" into names, keeping linked names such as "Walker & Royce" whole. */
 export function splitNames(text: string, links: string[], self: string): string[] {
-  const whole = links.filter((l) => /\s(&|and|x)\s|,/i.test(l) && text.includes(l) && !mentions(l, self));
+  text = text.replace(/\s+presents?\s+.*$/i, "");
+  const whole = links.filter((l) => /\s(&|and|x|with)\s|,/i.test(l) && text.includes(l) && !mentions(l, self));
   let masked = text;
   whole.forEach((l, i) => { masked = masked.replace(l, `\u0001${i}\u0001`); });
   return [...new Set(masked
-    .split(/\s*,\s*(?:and\s+)?|\s+(?:&|\/|\+|x|×|vs\.?|and(?! the\b)|feat\.?|featuring|ft\.?|Ft\.?|Feat\.?|with|presents|presented [Bb]y)\s+/)
-    .map((n) => clean(n.replace(/\u0001(\d+)\u0001/g, (_, i) => whole[Number(i)]).replace(/^[("']+|[)"']+$/g, "")))
+    .split(/\s*,\s*(?:and\s+)?|\s+(?:&|\/|\+|x|×|vs\.?|and(?! the\b)|feat\.?|featuring|ft\.?|Ft\.?|Feat\.?|with|presented [Bb]y)\s+/)
+    .map((n) => clean(n.replace(/\u0001(\d+)\u0001/g, (_, i) => whole[Number(i)]).replace(/^[("']+|[)"']+$/g, "").replace(/^the /, "The ")))
     .filter((n) => n && foldName(n) !== foldName(self)))];
 }
 
@@ -414,7 +420,8 @@ function readCharts(text: string): Record<string, number> {
 }
 
 const cleanLabel = (s: string): string | null =>
-  clean(s.replace(/\s*[–-]?\s*\b[A-Z]{2,}[A-Z]*\d+$/, "").replace(/\((Label|label)\)/, "").replace(/^[\s,–—-]+|[\s,–—-]+$/g, "")) || null;
+  /^(n\/a|no label|free download|mixed)$/i.test(clean(s)) ? null : clean(s.replace(/\s*[–-]?\s*\b[A-Z]{2,}[A-Z]*\d+$/, "").replace(/\((Label|label)\)/, "")
+    .replace(/^[\s,_–—-]+|[\s,–—-]+$/g, "").replace(/ (19|20)\d\d$/, "")) || null;
 
 /** Reads a title with its trailing notes: `"Mantra" (with X, Label) (2024)`. */
 export function parseTitle(raw: string, links: string[], self: string, opts: { yearKnown: boolean; list: boolean; labels: Set<string> }): Parsed {
@@ -448,7 +455,7 @@ export function parseTitle(raw: string, links: string[], self: string, opts: { y
     else if (/^(from |free download)/i.test(g)) return;
     else if (/#\d/.test(g)) Object.assign(out.charts, readCharts(g));
     else if (bracket === "[") out.label = cleanLabel(g);
-    else if (REMIX.test(g)) addTitle(`(${g})`);
+    else if (REMIX.test(g) || /soundtrack/i.test(g)) addTitle(`(${g})`);
     else if (mentions(g, self) && /\b(vs|and|with)\b|&/i.test(g)) collab(g);
     else {
       if (pending) addTitle(`(${pending})`);
@@ -469,7 +476,7 @@ export function parseTitle(raw: string, links: string[], self: string, opts: { y
         out.collaborators.push(...splitNames(names.replace(FEATURING, ""), links, self));
         out.label = cleanLabel(label[0]);
       } else collab(run.replace(FEATURING, ""));
-    } else if (opts.list && /^[,–—-]/.test(run)) out.label = cleanLabel(run) ?? out.label;
+    } else if (opts.list && /^[,_–—-]/.test(run)) out.label = cleanLabel(run) ?? out.label;
     else if (opts.list && new RegExp(`^${YEAR}$`).test(run)) out.year = Number(run);
     else if (!quoted) {
       if (pending) { addTitle(`(${pending})`); pending = null; }
@@ -478,9 +485,9 @@ export function parseTitle(raw: string, links: string[], self: string, opts: { y
   }
   if (pending) {
     if (opts.list && yearSeen && !out.label) out.label = cleanLabel(pending);
-    else addTitle(`(${pending})`);
+    else if (!opts.list || !yearSeen || !quoted) addTitle(`(${pending})`);
   }
-  out.title = clean(title).replace(/^['"]|(?<=\bEP)'$/g, "").replace(/[\s,–—-]+$/, "").replace(/"([^"]*)$/, '$1');
+  out.title = clean(title).replace(/^['"]|(?<=\bEP)'$/g, "").replace(/[\s,–—-]+$/, "").replace(/^([^"]*)"([^"]*)$/, "$1$2");
   out.collaborators = [...new Set(out.collaborators)];
   return out;
 }
@@ -525,11 +532,15 @@ function parseItem(raw: string, links: string[], ctx: Context): WikiRelease | nu
     artist = before[1];
     text = text.slice(quote);
   } else if (quote !== 0 && DASH.test(text)) {
-    const [left, ...rest] = text.split(DASH);
-    const isArtist = mentions(left, ctx.name) && !/\b[EL]P$/.test(left);
-    if (ctx.type === "remix" || isArtist || (rest.length > 1 && ctx.dashLabels)) {
+    let [left, ...rest] = text.split(DASH);
+    const isArtist = mentions(left, ctx.name) && !/\b[EL]P$/.test(left)
+      && (!ctx.dashLabels || rest.length > 1 || foldName(left) === foldName(ctx.name));
+    if (ctx.dashLabels && rest.length > 1 && !/[()[\]]/.test(rest[rest.length - 1]) && !REMIX.test(rest[rest.length - 1])) r.label = cleanLabel(rest.pop()!);
+    // "Title – Artist – Label"
+    if (r.label && !isArtist && mentions(rest[0], ctx.name) && !REMIX.test(rest[0])) [left, rest] = [rest[0], [left]];
+    if (ctx.type === "remix" || isArtist || r.label) {
       artist = left;
-      text = rest.join(" – ");
+      text = rest.join(" – ").replace(/^[^"()]+(?=")/, "");
     } else if (ctx.dashLabels || / -- /.test(text)) {
       r.label = cleanLabel(rest[0]);
       text = left;
@@ -548,6 +559,12 @@ function parseItem(raw: string, links: string[], ctx: Context): WikiRelease | nu
   const p = parseTitle(text, links, ctx.name, { yearKnown: !!prefix, list: true, labels: ctx.labels });
   if (!p.title) return null;
   const isRemix = ctx.type === "remix" || (!!artist && !mentions(artist, ctx.name) && REMIX.test(p.title));
+
+  // `"Title" (X Remix) - Original Artist`
+  if (isRemix && !artist && !ctx.dashLabels && /\)\s+[–-]\s+[^()]+(\(\d{4}\))?$/.test(text) && p.label) {
+    artist = p.label;
+    p.label = null;
+  }
 
   r.title = p.title;
   r.release_year = p.year ?? r.release_year;
@@ -574,7 +591,7 @@ function parseItem(raw: string, links: string[], ctx: Context): WikiRelease | nu
 function chartColumns(t: Table): { index: number; name: string }[] {
   return t.columns.flatMap((path, index) => {
     if (!/peak|chart/i.test(path[0] ?? "")) return [];
-    const name = clean(path[path.length - 1].replace(/^peak(?: chart positions?)?\s*/i, "").replace(/\.$/, ""));
+    const name = clean(path[path.length - 1].replace(/^peak(?: chart positions?)?\s*/i, "").replace(/\/ /g, "/").replace(/\.$/, ""));
     return name && !/^chart/i.test(name) ? [{ index, name }] : [];
   });
 }
@@ -663,10 +680,12 @@ function dedupe(found: WikiRelease[]): WikiRelease[] {
 
 const HEADLINE_AWARDS = ["Grammy", "ARIA Award", "Brit Award", "Juno Award"];
 
-function applyAwards(releases: WikiRelease[], awards: Award[]): void {
+function applyAwards(releases: WikiRelease[], awards: Award[], name: string): void {
+  // An award for the artist isn't one for their self-titled album.
+  const works = awards.filter((a) => foldName(a.nominee) !== foldName(name));
   for (const r of releases) {
     const plain = foldName(r.title.replace(/ \((album|EP|single)\)$/, ""));
-    const mine = awards.filter((a) => {
+    const mine = works.filter((a) => {
       const names = [...a.nominee.matchAll(/"([^"]+)"/g)].map((m) => m[1]);
       if (names.length) return names.some((n) => foldName(n) === plain) && !(r.release_type !== "remix" && /remix\)/i.test(a.nominee));
       return foldName(a.nominee) === plain;
@@ -676,7 +695,8 @@ function applyAwards(releases: WikiRelease[], awards: Award[]): void {
 
     const rank = (a: Award) => {
       const i = HEADLINE_AWARDS.indexOf(shortBody(a.body));
-      return (a.won ? 0 : 10) + (i < 0 ? 5 : i);
+      if (i >= 0) return a.won ? i : i === 0 ? 4 : 10 + i;
+      return a.won ? 5 : 15;
     };
     const best = [...mine].sort((a, b) => rank(a) - rank(b))[0];
     const [chart, peak] = Object.entries(r.chart_positions).sort((a, b) => a[1] - b[1])[0] ?? [];
@@ -698,12 +718,16 @@ export function parseReleases($: Doc, name: string, { whole = false, awards = []
   let ctx: Context = { name, ...reset, labels: known, dashLabels: false, commaLabels: false };
   let active = whole;
   let skip = false;
-  const sections: { alias: string | null } = { alias: null };
+  let alias: string | null = null;
+  // Unclassified subheadings ("2014–2016") inherit from the heading above them.
+  let kinds: { level: number; kind: ReturnType<typeof classifyHeading> }[] = [];
 
+  // An act linked once is often plain text further down, so names are matched page-wide.
+  const links = [...new Set(linkTexts($, $("#mw-content-text") as unknown as cheerio.Cheerio<Element>))].sort((a, b) => b.length - a.length);
   const items = ($list: cheerio.Cheerio<Element>) => $list.children("li").map((_, li) => {
     const copy = $(li).clone();
     copy.find("ul, ol").remove();
-    return { text: clean(copy.text()), links: linkTexts($, copy as cheerio.Cheerio<Element>) };
+    return { text: clean(copy.text()), links };
   }).get().filter((i) => i.text);
 
   const nodes = $("#mw-content-text").find("h2, h3, h4, h5, dt, p, ul, ol, table.wikitable")
@@ -731,7 +755,7 @@ export function parseReleases($: Doc, name: string, { whole = false, awards = []
     const isHeading = /^h\d$/.test(tag);
     if (tag === "h2") {
       active = whole ? !/reference|notes|external|see also|further/i.test(text) : /discograph|^releases$/i.test(text);
-      sections.alias = null;
+      alias = null;
     }
     if (!active) return;
 
@@ -741,12 +765,16 @@ export function parseReleases($: Doc, name: string, { whole = false, awards = []
         return;
       }
       if (tag === "p" && text.length > 60 && !/following (albums|singles|EPs)/i.test(text)) return;
-      const alias = isHeading ? text.match(/^As (.+)$/)?.[1] : null;
-      if (alias) sections.alias = foldName(alias) === foldName(name) ? null : alias;
-      const kind = classifyHeading(tag === "p" && text.length > 60 ? "albums" : text);
-      if (kind === null && !isHeading) return;
+      const as = isHeading ? text.match(/^As (.+)$/)?.[1] : null;
+      if (as) alias = foldName(as) === foldName(name) ? null : as;
+      const own = classifyHeading(tag === "p" && text.length > 60 ? "albums" : text);
+      if (own === null && !isHeading) return;
+      const level = isHeading ? Number(tag[1]) : 9;
+      kinds = kinds.filter((k) => k.level < level);
+      const kind = own ?? kinds.at(-1)?.kind ?? null;
+      if (kind) kinds.push({ level, kind });
       skip = kind === "skip";
-      ctx = { ...ctx, ...reset, ...(kind && kind !== "skip" ? kind : {}), alias: sections.alias };
+      ctx = { ...ctx, ...reset, ...(kind && kind !== "skip" ? kind : {}), alias };
       return;
     }
     if (skip) return;
@@ -766,23 +794,22 @@ export function parseReleases($: Doc, name: string, { whole = false, awards = []
   });
 
   const releases = dedupe(found);
-  applyAwards(releases, awards);
+  applyAwards(releases, awards, name);
   return releases;
 }
 
 // ---------------------------------------------------------------- Wikidata
 
 export interface WikidataFacts {
-  description: string;
-  spotifyId: string | null;
   instagram: string | null;
   instagramFollowers: number | null;
   born: string | null;
+  birthplaceId: string | null;
 }
 
 interface Snak { datavalue?: { value: unknown } }
 interface Claim { mainsnak: Snak; rank: string; qualifiers?: Record<string, Snak[]> }
-interface Entity { descriptions?: Record<string, { value: string }>; claims?: Record<string, Claim[]> }
+interface Entity { labels?: Record<string, { value: string }>; claims?: Record<string, Claim[]> }
 
 const FOLLOWERS_MAX_AGE_DAYS = 548;
 
@@ -802,15 +829,26 @@ export function parseWikidata(entity: Entity, now = new Date()): WikidataFacts {
   })).filter((f) => f.count > 0 && now.getTime() - f.at < FOLLOWERS_MAX_AGE_DAYS * 86_400_000).sort((a, b) => b.at - a.at);
 
   return {
-    description: entity.descriptions?.en?.value ?? "",
-    spotifyId: only("P1902") as string | null,
     instagram: only("P2003") as string | null,
     instagramFollowers: followers[0]?.count ?? null,
     born: birth?.precision === 11 ? longDate(birth.time.slice(1, 11)) : null,
+    birthplaceId: (only("P19") as { id: string } | null)?.id ?? null,
   };
 }
 
-export async function fetchWikidata(id: string): Promise<WikidataFacts> {
+async function fetchEntity(id: string): Promise<Entity> {
   const { entities } = JSON.parse(await fetchText(`https://www.wikidata.org/wiki/Special:EntityData/${id}.json`));
-  return parseWikidata(Object.values(entities as Record<string, Entity>)[0]);
+  return Object.values(entities as Record<string, Entity>)[0];
+}
+
+export const fetchWikidata = async (id: string): Promise<WikidataFacts> => parseWikidata(await fetchEntity(id));
+
+/** "City, Country" for a Wikidata place. */
+export async function fetchPlace(id: string): Promise<string | null> {
+  const place = await fetchEntity(id);
+  const countries = (place.claims?.P17 ?? []).filter((c) => c.rank !== "deprecated");
+  const current = countries.find((c) => c.rank === "preferred") ?? (countries.length === 1 ? countries[0] : undefined);
+  const countryId = (current?.mainsnak.datavalue?.value as { id: string } | undefined)?.id;
+  const country = countryId ? (await fetchEntity(countryId)).labels?.en?.value : null;
+  return place.labels?.en && country ? formatPlace(`${place.labels.en.value}, ${country}`) : null;
 }

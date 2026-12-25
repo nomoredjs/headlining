@@ -1,4 +1,5 @@
-// Country names as Songkick prints them ("US", "UK"), plus the long forms used in artist origins.
+// Country names as Songkick prints them ("US", "Korea, Republic Of"), plus the long forms used in
+// artist origins. Anything after a comma is ignored.
 
 export type Continent = "Africa" | "Asia" | "Europe" | "North America" | "Oceania" | "South America";
 
@@ -37,7 +38,7 @@ const LOOKUP = new Map(
 );
 
 export const continentOf = (country: string | null | undefined): Continent | null =>
-  (country && LOOKUP.get(fold(country))) || null;
+  (country && LOOKUP.get(fold(country.split(",")[0]))) || null;
 
 /** Reads origins like "UK", "Melbourne, Australia" and "Chile/Germany" (the current base comes last). */
 export const continentOfOrigin = (origin: string | null | undefined): Continent | null =>

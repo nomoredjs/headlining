@@ -100,7 +100,7 @@ describe("cities and rows", () => {
       gig("2025-01-02", "TBA, Leeds", { venue_lat: null, venue_lng: null }),
       gig("2025-01-03", "A"),
     ], ME);
-    expect(rows.map((r) => [r.title, r.place])).toEqual([["A", 0], ["Venue TBA", 0], ["Venue TBA", null]]);
+    expect(rows.map((r) => [r.title, r.place])).toEqual([["A", 0], ["Venue TBA", 0], ["Venue TBA", undefined]]);
     expect(places).toEqual([{ city: "Leeds", country: "UK", lat: 53.8, lng: -1.55 }]);
   });
 
@@ -108,7 +108,7 @@ describe("cities and rows", () => {
     const [row] = gigRows([gig("2025-01-01", "Big Park", {
       gig_type: "festival", event_name: "Fest (Day Pass) with Test Act 2025", co_artists: ["a", "b", ME, "c", "d", "e"],
     })], ME).rows;
-    expect(row).toMatchObject({ title: "Fest", sub: "Big Park", with: ["a", "b", "c"], withMore: 2 });
+    expect(row).toMatchObject({ title: "Fest", sub: "Big Park", with: ["a", "b", "c"], more: 2 });
     expect(festivalName("2025")).toBe("2025");
   });
 });
@@ -139,11 +139,12 @@ describe("network", () => {
     ]);
   });
 
-  it("lists who played alongside during a residency", () => {
-    const run = ["2025-01-01", "2025-01-08", "2025-01-15"].map((d) => gig(d, "Room", { co_artists: ["Friend"] }));
-    expect(residencyPartners([...run, ...gigs], ME, new Map())).toMatchObject([
-      { venue: "Room", nights: 3, years: "2025", partners: [{ name: "Friend", shared: 3 }] },
-    ]);
+  it("lists who played alongside during a residency, but not the venue itself", () => {
+    const run = [2019, 2020, 2023].flatMap((y) =>
+      ["01-01", "01-08", "01-15"].map((d) => gig(`${y}-${d}`, "Room", { co_artists: ["Friend", "Room"] })));
+    expect(residencyPartners([...run, ...gigs], ME, new Map())).toEqual([{
+      venue: "Room", city: "Leeds", nights: 9, years: "2019–2020, 2023", partners: [{ name: "Friend", shared: 9, slug: null }],
+    }]);
   });
 });
 

@@ -10,7 +10,7 @@ const PAGE = 40;
 
 function Row({ gig, place, upcoming }: { gig: GigRow; place: Place | null; upcoming: boolean }) {
   const where = place && [place.city, place.country].filter(Boolean).join(", ");
-  const lineup = gig.with.length ? `w/ ${gig.with.join(", ")}${gig.withMore ? ` +${gig.withMore}` : ""}` : null;
+  const lineup = gig.with ? `w/ ${gig.with.join(", ")}${gig.more ? ` +${gig.more}` : ""}` : null;
   const detail = [gig.sub, lineup].filter(Boolean).join(" · ");
   const Tag = gig.url ? "a" : "div";
   return (
@@ -19,7 +19,7 @@ function Row({ gig, place, upcoming }: { gig: GigRow; place: Place | null; upcom
         {...(gig.url && { href: gig.url, target: "_blank", rel: "noopener noreferrer" })}
         className="grid grid-cols-[5.25rem_1fr] gap-x-3 gap-y-1 rounded-md px-3 py-2.5 font-mono text-xs hover:bg-surface-hover md:grid-cols-[7rem_minmax(0,1fr)_13rem_5rem_7rem] md:items-center md:gap-x-4 md:px-4"
       >
-        <span className={upcoming ? "font-semibold text-green" : "text-muted"}>{formatRange(gig.date, gig.end)}</span>
+        <span className={upcoming ? "font-semibold text-green" : "text-muted"}>{formatRange(gig.date, gig.end ?? null)}</span>
         <span className="min-w-0">
           <span className={`block break-words font-semibold ${upcoming ? "text-text" : "text-text/80"}`}>{gig.title}</span>
           {detail && <span className="mt-0.5 block truncate text-[11px] text-muted" title={detail}>{detail}</span>}
@@ -48,8 +48,8 @@ function Section({ title, tone, gigs, places, upcoming = false }: {
         {title} <span className="font-medium">({plural(gigs.length, "show")})</span>
       </h2>
       <ul>
-        {gigs.slice(0, shown).map((g) => (
-          <Row key={g.id} gig={g} place={g.place === null ? null : places[g.place]} upcoming={upcoming} />
+        {gigs.slice(0, shown).map((g, i) => (
+          <Row key={i} gig={g} place={g.place === undefined ? null : places[g.place]} upcoming={upcoming} />
         ))}
       </ul>
       {rest > 0 && (
