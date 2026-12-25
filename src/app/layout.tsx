@@ -1,39 +1,19 @@
 import type { Metadata } from "next";
+import { JetBrains_Mono, Space_Grotesk } from "next/font/google";
 import "./globals.css";
 
+const sans = Space_Grotesk({ subsets: ["latin", "latin-ext"], variable: "--font-sans" });
+const mono = JetBrains_Mono({ subsets: ["latin", "latin-ext"], variable: "--font-mono" });
+
 export const metadata: Metadata = {
-  title: "headlin.ing — Basketball-Reference for Electronic Music",
-  description:
-    "Data-driven rankings and analytics for electronic music artists. Track festival billings, venue plays, streaming metrics, and scene authority scores.",
-  openGraph: {
-    title: "headlin.ing",
-    description: "Basketball-Reference for electronic music",
-    type: "website",
-  },
+  title: { default: "headlin.ing: the stats behind electronic music", template: "%s | headlin.ing" },
+  description: "Every gig, festival and score for the biggest names in electronic music.",
 };
 
-export default function RootLayout({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
+export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className="dark">
-      <body className="bg-bg text-text antialiased min-h-screen">
-        <header className="sticky top-0 z-50 border-b border-border bg-bg/80 backdrop-blur-sm">
-          <div className="max-w-7xl mx-auto px-4 py-3 flex items-center justify-between">
-            <a href="/" className="font-sans font-extrabold text-xl tracking-tight">
-              <span className="text-accent">headlin</span>
-              <span className="text-text">.ing</span>
-            </a>
-            <nav className="flex items-center gap-6 font-mono text-sm text-muted">
-              <a href="/" className="hover:text-text transition-colors">Leaderboard</a>
-              <a href="/compare" className="hover:text-text transition-colors">Compare</a>
-            </nav>
-          </div>
-        </header>
-        <main>{children}</main>
-      </body>
+    <html lang="en" className={`${sans.variable} ${mono.variable}`}>
+      <body className="min-h-screen bg-bg font-sans text-text antialiased">{children}</body>
     </html>
   );
 }

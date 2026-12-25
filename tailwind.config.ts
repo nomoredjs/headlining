@@ -2,9 +2,8 @@ import type { Config } from "tailwindcss";
 
 const config: Config = {
   content: [
-    "./src/pages/**/*.{js,ts,jsx,tsx,mdx}",
     "./src/components/**/*.{js,ts,jsx,tsx,mdx}",
-    "./src/app/**/*.{js,ts,jsx,tsx,mdx}",
+    "./src/{app,lib}/**/*.{ts,tsx}",
   ],
   theme: {
     extend: {
@@ -25,10 +24,11 @@ const config: Config = {
         blue: "#448AFF",
         green: "#00E676",
         yellow: "#FFD600",
+        cyan: "#00E5FF",
       },
       fontFamily: {
-        sans: ["Space Grotesk", "sans-serif"],
-        mono: ["JetBrains Mono", "monospace"],
+        sans: ["var(--font-sans)", "sans-serif"],
+        mono: ["var(--font-mono)", "monospace"],
       },
       letterSpacing: {
         tight: "-0.03em",

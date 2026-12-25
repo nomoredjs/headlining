@@ -1,34 +1,16 @@
-# Dependencies
 node_modules/
-.pnp
-.pnp.js
-
-# Build output
-dist/
 .next/
 out/
+next-env.d.ts
+*.tsbuildinfo
 
-# Environment files
 .env
 .env.local
 .env.*.local
 
-# Database files
-*.db
-*.db-journal
-*.db-shm
-*.db-wal
-
-# Prisma generated
-packages/db/src/generated/
-
-# OS / Editor
+.cache/
+.vercel/
 .DS_Store
 *.log
 .idea/
 .vscode/
-*.swp
-*.swo
-
-# pnpm
-.pnpm-store/
