@@ -140,6 +140,8 @@ CREATE TABLE IF NOT EXISTS gigs (
 );
 ALTER TABLE gigs ADD COLUMN IF NOT EXISTS co_artists      TEXT[] DEFAULT '{}';
 ALTER TABLE gigs ADD COLUMN IF NOT EXISTS source_id       TEXT;
+-- State or province, where the source gives one. Tells Portland, OR from Portland, ME.
+ALTER TABLE gigs ADD COLUMN IF NOT EXISTS venue_region    TEXT;
 ALTER TABLE gigs ADD COLUMN IF NOT EXISTS source_url      TEXT;
 -- Where the artist sits in the source's published lineup order (1 = top).
 ALTER TABLE gigs ADD COLUMN IF NOT EXISTS lineup_position INTEGER;

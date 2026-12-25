@@ -12,7 +12,7 @@ const domDolla = { id: "a1", name: "Dom Dolla" };
 describe("gigography page", () => {
   it("reads a festival", () => {
     expect(past.get("42753998")).toMatchObject({
-      kind: "festival", title: "Beyond The Valley 2025", venue: "Barunah Plains", city: "Geelong",
+      kind: "festival", title: "Beyond The Valley 2025", venue: "Barunah Plains", city: "Geelong", region: "VIC",
       country: "Australia", date: "2025-12-28", dateEnd: "2026-01-01", lat: -38.08165,
     });
   });

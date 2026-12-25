@@ -9,18 +9,19 @@ interface Place {
   artist_id: string;
   venue_name: string;
   venue_city: string | null;
+  venue_region: string | null;
   venue_country: string | null;
   venue_lat: number | null;
   venue_lng: number | null;
 }
 
-const venueKey = (g: Place) => `${g.venue_name}|${g.venue_city}|${g.venue_country}`.toLowerCase();
+const venueKey = (g: Place) => `${g.venue_name}|${g.venue_city}|${g.venue_region}|${g.venue_country}`.toLowerCase();
 
 async function main() {
   const argv = process.argv.slice(2);
   const targets = new Set((await getTargets(argv.length ? argv : ["--all"])).map((a) => a.id));
   const gigs = await selectAll<Place>("gigs",
-    "id,artist_id,venue_name,venue_city,venue_country,venue_lat,venue_lng");
+    "id,artist_id,venue_name,venue_city,venue_region,venue_country,venue_lat,venue_lng");
 
   const venues = new Map<string, Coordinates>();
   for (const g of gigs) {
@@ -38,8 +39,8 @@ async function main() {
   let updated = 0;
   const missing = new Set<string>();
   for (const [key, rows] of groups) {
-    const { venue_city, venue_country } = rows[0];
-    const at = venues.get(key) ?? (await geocodeCity(venue_city!, venue_country ?? ""));
+    const { venue_city, venue_region, venue_country } = rows[0];
+    const at = venues.get(key) ?? (await geocodeCity(venue_city!, venue_country ?? "", venue_region ?? ""));
     if (!at) {
       missing.add(`${venue_city}, ${venue_country}`);
       continue;

@@ -16,6 +16,7 @@ export interface SongkickEvent {
   title: string | null;
   venue: string;
   city: string | null;
+  region: string | null;
   country: string | null;
   lat: number | null;
   lng: number | null;
@@ -32,7 +33,7 @@ interface LdEvent {
   eventStatus?: string;
   location?: {
     name?: string;
-    address?: { addressLocality?: string; addressCountry?: string };
+    address?: { addressLocality?: string; addressRegion?: string; addressCountry?: string };
     geo?: { latitude: number; longitude: number };
   };
   performer?: { name: string; sameAs?: string }[];
@@ -99,6 +100,7 @@ export function parseEvents(html: string): SongkickEvent[] {
         title,
         venue: clean(e.location?.name || title || (city ? `TBA, ${city}` : "TBA")),
         city,
+        region: e.location?.address?.addressRegion?.trim() || null,
         country: e.location?.address?.addressCountry?.trim() || null,
         lat: e.location?.geo?.latitude ?? null,
         lng: e.location?.geo?.longitude ?? null,

@@ -51,6 +51,7 @@ export function toGig(e: SongkickEvent, artist: Pick<ScriptArtist, "id" | "name"
     date_end: e.dateEnd,
     venue_name: e.venue,
     venue_city: e.city,
+    venue_region: e.region,
     venue_country: e.country,
     venue_lat: e.lat,
     venue_lng: e.lng,
