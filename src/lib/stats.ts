@@ -15,8 +15,8 @@ const yearOf = (g: { date: string }) => Number(g.date.slice(0, 4));
 const isTba = (venue: string) => /^tba\b/i.test(venue);
 const uniq = <T>(items: (T | null | undefined)[]) => new Set(items.filter((x): x is T => x != null && x !== ""));
 
-const cityKey = (g: Pick<Gig, "venue_city" | "venue_country">) =>
-  g.venue_city ? `${fold(normalizeCity(g.venue_city))}|${fold(g.venue_country ?? "")}` : null;
+const cityKey = (g: Pick<Gig, "venue_city" | "venue_region" | "venue_country">) =>
+  g.venue_city ? [normalizeCity(g.venue_city), g.venue_region ?? "", g.venue_country ?? ""].map(fold).join("|") : null;
 const venueKey = (g: Gig) => (isTba(g.venue_name) ? null : `${fold(g.venue_name)}|${cityKey(g) ?? ""}`);
 
 function groupBy<T>(items: T[], key: (item: T) => string | null): Map<string, T[]> {

@@ -10,7 +10,7 @@ const ME = "Test Act";
 let id = 0;
 
 const gig = (date: string, venue: string, rest: Partial<Gig> = {}): Gig => ({
-  id: String(id++), artist_id: "a", date, date_end: null, venue_name: venue, venue_city: "Leeds", venue_country: "UK",
+  id: String(id++), artist_id: "a", date, date_end: null, venue_name: venue, venue_city: "Leeds", venue_region: null, venue_country: "UK",
   venue_lat: 53.8, venue_lng: -1.55, event_name: null, billing_position: null, gig_type: "club", is_sold_out: false,
   notable: null, co_artists: [], lineup_position: null, lineup_size: null, source: "test", source_url: null, ...rest,
 });
@@ -92,6 +92,14 @@ describe("cities and rows", () => {
     ], ME);
     expect(cityStats(rows, places).map((c) => `${c.city} ${c.country} ${c.count}`))
       .toEqual(["New York US 2", "Birmingham UK 1", "Birmingham US 1"]);
+  });
+
+  it("keeps cities that share a name in different states apart", () => {
+    const { places } = gigRows([
+      gig("2025-01-01", "A", { venue_city: "Portland", venue_region: "OR", venue_country: "US", venue_lat: 45.52, venue_lng: -122.67 }),
+      gig("2025-01-02", "B", { venue_city: "Portland", venue_region: "ME", venue_country: "US", venue_lat: 43.66, venue_lng: -70.26 }),
+    ], ME);
+    expect(places.map((p) => p.lat)).toEqual([43.66, 45.52]);
   });
 
   it("copes with TBA venues, no city and no coordinates", () => {

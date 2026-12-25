@@ -53,6 +53,8 @@ export interface Gig {
   date_end: string | null;
   venue_name: string;
   venue_city: string | null;
+  /** State or province, for the countries where the source gives one. */
+  venue_region: string | null;
   venue_country: string | null;
   venue_lat: number | null;
   venue_lng: number | null;
