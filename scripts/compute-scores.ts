@@ -7,9 +7,11 @@ import {
   type AxisScores, type ScoringContext,
 } from "../src/lib/axis-scores";
 import { labelKey, sceneAuthority } from "../src/lib/authority";
+import { b2bPartners } from "../src/lib/b2b";
 import { computeOverall } from "../src/lib/scoring";
 import { AXES, type Artist, type ArtistScore, type AudienceStat, type Gig, type Release } from "../src/lib/types";
 import roster from "../data/seed/artists.json";
+import b2bRecords from "../data/seed/b2bs.json";
 import { getSupabase, getTargets, selectAll } from "./lib/supabase";
 
 type ScoreRow = ArtistScore & { id: string };
@@ -53,10 +55,11 @@ async function main() {
     const releases = releasesOf.get(artist.id) ?? [];
     const songkick = (audienceOf.get(artist.id) ?? []).filter((a) => a.songkick_followers)
       .sort((a, b) => b.date.localeCompare(a.date))[0]?.songkick_followers ?? null;
-    const signals = collectSignals({ ...artist, songkick_followers: songkick }, gigs, releases, ctx);
+    const b2bs = b2bPartners(artist.name, gigs.filter((g) => g.date <= today), b2bRecords);
+    const signals = collectSignals({ ...artist, songkick_followers: songkick, b2bs }, gigs, releases, ctx);
     const seed = seedOf(artist.id);
     everyone.push({
-      artist, gigs, releases, signals, seed, slug: artist.slug,
+      artist: { ...artist, b2bs }, gigs, releases, signals, seed, slug: artist.slug,
       hand: seed?.scene_authority ?? fromFile.get(artist.slug)?.scores?.scene_authority,
       // The hand scores that set the scale. An inactive artist's describe a career that has stopped.
       reference: Boolean(seed) && signals.idle === 0,

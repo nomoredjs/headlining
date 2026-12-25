@@ -46,10 +46,12 @@ To add an artist, add an entry to `data/seed/artists.json`, then run `npm run db
 | Biography, awards, discography | Wikipedia |
 | Monthly listeners, streams, top tracks | kworb.net, or the public Spotify page for artists it doesn't list |
 | Followers | SoundCloud, Songkick |
+| Instagram followers | Search engine listings, rounded, kept by hand in `data/seed/instagram.json` |
+| Back-to-back sets | Festival lineups and press, kept by hand with a link each in `data/seed/b2bs.json` |
 | DJ Mag rank | Hand-entered in `data/seed/artists.json` |
-| Scene Authority | Lineups, career length, clubs and labels (`src/lib/authority.ts`), averaged with a hand score from the same file where there is one |
+| Scene Authority | Lineups, back-to-back partners, career length, clubs and labels (`src/lib/authority.ts`), averaged with a hand score from the same file where there is one |
 
-Scrapers wait two seconds between requests to a site and stop if it refuses them. Resident Advisor, Concert Archives, Beatport and Instagram all refuse automated access, so they aren't used.
+Scrapers wait two seconds between requests to a site and stop if it refuses them. Resident Advisor, Concert Archives, Beatport and Instagram all refuse automated access, so no script fetches them. The two hand-kept files don't refresh themselves: edit them, then run `npm run db:seed` and `npm run scores`.
 
 ## Deploy
 

@@ -46,11 +46,12 @@ export function Methodology({ artists }: { artists: RankedArtist[] }) {
               and residencies and after six for the rest, so the rating is about now. Club looks at how good the rooms
               are before how many nights. Festival counts how big the festivals are and how popular the artist is among
               the acts there, because billing order isn&apos;t published. Connectivity counts who an artist shares bills
-              with, and a club night for two says more than a festival for two hundred.
+              with, where a club night for two says more than a festival for two hundred, and who they play back to back with.
+              Social is half Instagram, then Spotify, Songkick and SoundCloud.
             </p>
             <p>
-              Scene Authority comes from who an artist shares bills with more than chance would predict, how long they
-              have been playing, the clubs they play and the labels they are on. For some artists half of it is a
+              Scene Authority comes from who an artist shares bills with more than chance would predict, who they play
+              back to back with, how long they have been playing, the clubs they play and the labels they are on. For some artists half of it is a
               judgement made by hand, because respect doesn&apos;t fully show up in data. Tested on hand-scored artists
               with their own score hidden, the formula lands about 6 points off on average.
               {typical > 0 && ` ${typical} ${typical === 1 ? "artist has" : "artists have"} an axis with no data yet, filled with the middle score.`}
@@ -59,7 +60,7 @@ export function Methodology({ artists }: { artists: RankedArtist[] }) {
         )}
         <p>
           Sources: Songkick for gig history, 19hz.info and the clubs themselves for nights it misses, Wikipedia for discographies and awards, kworb.net for Spotify
-          numbers, DJ Mag Top 100 DJs 2025 for poll position. Editorial notes and trajectory badges are
+          numbers, search listings for Instagram followers (rounded, December 2026), festival lineups and press for back-to-back sets, DJ Mag Top 100 DJs 2025 for poll position. Editorial notes and trajectory badges are
           editorial judgement.
         </p>
         <p>

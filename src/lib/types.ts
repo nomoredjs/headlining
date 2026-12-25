@@ -1,3 +1,5 @@
+import type { B2bRecord } from "./b2b";
+
 // Row shapes shared by the site and the scripts. Mirrors supabase/schema.sql.
 
 export type Trajectory = "SURGING" | "RISING" | "STEADY" | "LEGACY" | "BREAKOUT";
@@ -132,5 +134,7 @@ export interface ArtistBundle {
   audience: AudienceStat[];
   /** Most streamed first. */
   tracks: TopTrack[];
+  /** Every known back-to-back set, of all artists. */
+  b2bs: B2bRecord[];
   leaderboard: RankedArtist[];
 }

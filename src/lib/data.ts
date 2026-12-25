@@ -4,6 +4,7 @@ import { promises as fs } from "node:fs";
 import path from "node:path";
 import { cache } from "react";
 import seedRoster from "../../data/seed/artists.json";
+import b2bs from "../../data/seed/b2bs.json";
 import { computeOverall } from "./scoring";
 import type { Artist, ArtistBundle, ArtistScore, Axis, AudienceStat, Gig, RankedArtist, Release, TopTrack } from "./types";
 
@@ -115,5 +116,5 @@ export const getArtistBundle = cache(async (slug: string): Promise<ArtistBundle 
           readSnapshot<TopTrack[]>("tracks.json", []).then((rows) => rows.filter((r) => r.artist_id === artist.id)),
         ]);
 
-  return { artist, gigs, releases, audience, tracks, leaderboard };
+  return { artist, gigs, releases, audience, tracks, b2bs, leaderboard };
 });

@@ -1,3 +1,4 @@
+import { b2bPartners, type B2bRecord } from "./b2b";
 import { normalizeCity } from "./cities";
 import { formatMonth, formatRange, plural } from "./format";
 import { continentOf } from "./geo";
@@ -346,8 +347,8 @@ function sharedContext(gigs: Gig[], artist: string): string {
 
 export interface Collab { who: string; what: string; when: string; slug: string | null }
 
-/** Release collaborators, then back-to-back sets named in an event title or lineup. */
-export function collabs(gigs: Gig[], releases: Release[], artist: string, slugs: Map<string, string>): Collab[] {
+/** Who the artist has released music with. Back-to-back sets are in b2b.ts. */
+export function collabs(releases: Release[], artist: string, slugs: Map<string, string>): Collab[] {
   const self = fold(artist);
   const tracks = new Map<string, { who: string; items: Release[] }>();
   for (const r of releases) {
@@ -368,23 +369,8 @@ export function collabs(gigs: Gig[], releases: Release[], artist: string, slugs:
     };
   });
 
-  const sets = gigs.flatMap((g) =>
-    [g.event_name ?? "", ...g.co_artists]
-      .filter((n) => /\bb2b\b/i.test(n) && fold(n).includes(self))
-      .flatMap((n) => festivalName(n).split(/\s+b2b\s+/i).map((p) => p.trim()))
-      .filter((who) => who && !fold(who).includes(self))
-      .map((who) => ({ who, g })));
-  const fromSets = [...groupBy(sets, (s) => fold(s.who)).entries()].map(([key, list]) => {
-    const last = list.reduce((a, b) => (b.g.date > a.g.date ? b : a)).g;
-    return {
-      who: list[0].who, slug: slugs.get(key) ?? null, latest: yearOf(last), n: list.length,
-      what: `B2B at ${isTba(last.venue_name) ? last.venue_city ?? "TBA" : last.venue_name}${list.length > 1 ? ` and ${list.length - 1} more` : ""}`,
-      when: String(yearOf(last)),
-    };
-  });
-
-  const order = (a: { n: number; latest: number }, b: { n: number; latest: number }) => b.n - a.n || b.latest - a.latest;
-  return [...fromReleases.sort(order), ...fromSets.sort(order)].map(({ who, what, when, slug }) => ({ who, what, when, slug }));
+  return fromReleases.sort((a, b) => b.n - a.n || b.latest - a.latest)
+    .map(({ who, what, when, slug }) => ({ who, what, when, slug }));
 }
 
 export interface ResidencyPartners {
@@ -465,8 +451,8 @@ export function isOnTour(gigs: Gig[], today: string): boolean {
 }
 
 export function buildProfile(
-  { artist, gigs, releases, leaderboard }: {
-    artist: Artist; gigs: Gig[]; releases: Release[]; leaderboard: Pick<Artist, "name" | "slug">[];
+  { artist, gigs, releases, b2bs, leaderboard }: {
+    artist: Artist; gigs: Gig[]; releases: Release[]; b2bs: B2bRecord[]; leaderboard: Pick<Artist, "name" | "slug">[];
   },
   today: string,
 ) {
@@ -483,7 +469,8 @@ export function buildProfile(
     /** Shows with a published lineup, i.e. what the network is built from. */
     lineups: played.filter((g) => g.co_artists.length).length,
     playedTotal: played.length,
-    collabs: collabs(played, releases, artist.name, slugs).slice(0, 12),
+    b2bs: b2bPartners(artist.name, played, b2bs).map((p) => ({ ...p, slug: slugs.get(fold(p.name)) ?? null })),
+    collabs: collabs(releases, artist.name, slugs).slice(0, 12),
     partners: residencyPartners(played, artist.name, slugs).slice(0, 6),
     releases: releaseRows(releases, artist.name),
     releaseSummary: releaseSummary(releases, artist),

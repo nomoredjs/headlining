@@ -135,15 +135,13 @@ describe("network", () => {
     expect(list.some((a) => a.name === ME)).toBe(false);
   });
 
-  it("finds release collabs and named B2B sets", () => {
+  it("finds release collabs", () => {
     const found = collabs(
-      [gig("2024-05-01", "Room", { event_name: "Test Act B2B Friend" }), gig("2024-06-01", "Room", { co_artists: ["X b2b Y"] })],
       [release("One", { release_year: 2020, collaborators: ["Singer", ME] }), release("Two", { release_year: 2022, collaborators: ["Singer"] })],
       ME, new Map(),
     );
     expect(found).toEqual([
       { who: "Singer", what: "“One”, “Two”", when: "2020–2022", slug: null },
-      { who: "Friend", what: "B2B at Room", when: "2024", slug: null },
     ]);
   });
 

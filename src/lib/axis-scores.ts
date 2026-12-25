@@ -1,3 +1,4 @@
+import { fold, type B2bPartner } from "./b2b";
 import { normalizeCity } from "./cities";
 import { continentOf, continentOfOrigin } from "./geo";
 import type { Artist, Axis, AxisSource, Gig, Release, Trajectory } from "./types";
@@ -21,8 +22,8 @@ export type ScoreGig = Pick<Gig, "date" | "venue_name" | "venue_city" | "venue_c
   "gig_type" | "lineup_position" | "lineup_size" | "co_artists">;
 export type ScoreRelease = Pick<Release, "release_type" | "release_year" | "label" | "collaborators" |
   "chart_positions" | "awards" | "certifications">;
-export type ScoreArtist = Pick<Artist, "name" | "origin" | "soundcloud_followers" |
-  "spotify_monthly_listeners" | "total_streams"> & { songkick_followers: number | null };
+export type ScoreArtist = Pick<Artist, "name" | "origin" | "instagram_followers" | "soundcloud_followers" |
+  "spotify_monthly_listeners" | "total_streams"> & { songkick_followers: number | null; b2bs: B2bPartner[] };
 
 export interface ScoringContext {
   /** YYYY-MM-DD. Gigs after this date don't count yet. */
@@ -39,8 +40,7 @@ export interface ScoringContext {
 export const DEFAULT_VENUE_SCORE = 50;
 export const DEFAULT_FESTIVAL_SCORE = 60;
 
-export const fold = (s: string): string =>
-  s.normalize("NFD").replace(/[\u0300-\u036f'’]/g, "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+export { fold };
 
 const sameCity = (a: string, b: string) => {
   const [x, y] = [a, b].map((c) => ` ${fold(normalizeCity(c))} `);
@@ -89,6 +89,10 @@ export function idleness(gigs: { date: string }[], today: string): number {
 export const billmates = (g: Pick<Gig, "co_artists">, self: string): string[] =>
   [...new Set(g.co_artists.flatMap((n) => n.split(/\s+b2b\s+/i)).map(fold))].filter((n) => n && n !== self);
 
+/** Fades a set known only by its year. Without a year it counts as one half-life old. */
+export const fadeYear = (year: number | null, today: string, halfLife: number): number =>
+  (year === null ? 0.5 : Math.min(1, fade(`${year}-07-01`, today, halfLife)));
+
 /** Sharing a club night says far more than sharing a festival with 300 others. */
 export const closeness = (others: number): number => 10 / (others + 10);
 
@@ -118,10 +122,11 @@ const FORMULA = {
   festival: { appearances: 0.5, standing: 0.5 },
   // Berghain, fabric or DC10 regulars rank by the rooms, not by the number of nights.
   club: { rooms: 0.5, nights: 0.25, residencies: 0.25 },
-  social: { songkick: 0.4, soundcloud: 0.3, spotify: 0.3 },
+  // The spec sets this axis by Instagram first and Spotify second.
+  social: { instagram: 0.5, spotify: 0.2, songkick: 0.15, soundcloud: 0.15 },
   releases: { catalogue: 0.4, albums: 0.35, recognition: 0.15, recent: 0.1 },
   geographic: { countries: 0.7, continents: 0.1, spread: 0.1, away: 0.1 },
-  connectivity: { tracked: 0.5, others: 0.3, collaborators: 0.2 },
+  connectivity: { tracked: 0.45, others: 0.25, b2bs: 0.15, collaborators: 0.15 },
 } as const;
 export type MeasuredAxis = keyof typeof FORMULA;
 export const MEASURED = Object.keys(FORMULA) as MeasuredAxis[];
@@ -193,6 +198,8 @@ export function collectSignals(artist: ScoreArtist, allGigs: ScoreGig[], release
     // As a share, so that adding artists to the database doesn't raise everyone.
     tracked: presence([...met].flatMap(([n, w]) => (ctx.tracked.has(n) ? [w] : [])), 1) / Math.max(1, ctx.tracked.size - 1),
     others: Math.log1p(presence([...met.values()], 1)),
+    // By partner, so that a summer of shows with one friend doesn't outweigh a circle of them.
+    b2bs: Math.log1p(sum(artist.b2bs.map((p) => fadeYear(p.sets[0].year, today, HALF_LIFE.connectivity)))),
     collaborators: Math.log1p(distinct(releases.flatMap((r) => r.collaborators))),
   };
 
@@ -208,6 +215,7 @@ export function collectSignals(artist: ScoreArtist, allGigs: ScoreGig[], release
 
   const log = (n: number | null) => (n ? Math.log10(n) : null);
   const social: Signals = {
+    instagram: log(artist.instagram_followers),
     songkick: log(artist.songkick_followers), soundcloud: log(artist.soundcloud_followers),
     spotify: log(artist.spotify_monthly_listeners),
   };

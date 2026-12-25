@@ -45,7 +45,7 @@ const ctx: ScoringContext = {
 };
 const artist = {
   name: "Me", origin: "UK", songkick_followers: 50_000, soundcloud_followers: 200_000,
-  spotify_monthly_listeners: 2_000_000, total_streams: null,
+  spotify_monthly_listeners: 2_000_000, total_streams: null, instagram_followers: 500_000, b2bs: [],
 };
 const gig = (g: Partial<ScoreGig>): ScoreGig => ({
   date: "2026-06-01", venue_name: "Fabric", venue_city: "London", venue_country: "UK", event_name: null,

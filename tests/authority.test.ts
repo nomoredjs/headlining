@@ -9,7 +9,7 @@ const gig = (date: string, co_artists: string[] = []): ScoreGig => ({
 });
 const nights = (from: number, co: string[]) => Array.from({ length: 40 }, (_, i) => gig(`${from + (i % (2027 - from))}-05-01`, co));
 const artist = (slug: string, from: number, co: string[], more: Partial<AuthorityArtist> = {}): AuthorityArtist => ({
-  slug, artist: { name: slug, label: null, labels: [] }, gigs: nights(from, co), releases: [],
+  slug, artist: { name: slug, label: null, labels: [], b2bs: [] }, gigs: nights(from, co), releases: [],
   ownsLabel: false, reference: more.hand !== undefined, ...more,
 });
 const legends = ["l1", "l2", "l3"].map((s, i) => artist(s, 2008, ["l1", "l2", "l3"], { hand: 94 + i }));
@@ -25,6 +25,13 @@ describe("sceneAuthority", () => {
   it("rewards years on the road", () => {
     const s = score(artist("old", 2010, ["l1", "m1"]), artist("new", 2024, ["l1", "m1"]));
     expect(s.get("old")).toBeGreaterThan(s.get("new")!);
+  });
+  it("rewards playing back to back with respected artists", () => {
+    const withPartner = (slug: string, partner: string) => artist(slug, 2015, ["l1", "m1"], {
+      artist: { name: slug, label: null, labels: [], b2bs: [{ name: partner, sets: [{ event: null, year: 2026, url: null }] }] },
+    });
+    const s = score(withPartner("up", "l3"), withPartner("down", "m1"));
+    expect(s.get("up")).toBeGreaterThan(s.get("down")!);
   });
   it("gives a hand score half the say", () => {
     const [low, high] = [50, 90].map((hand) => score(artist("x", 2015, ["l1", "m1"], { hand, reference: false })).get("x")!);

@@ -1,5 +1,5 @@
 import {
-  billmates, calibrate, closeness, fade, fold, HALF_LIFE, mixSignals, toScale,
+  billmates, calibrate, closeness, fade, fadeYear, fold, HALF_LIFE, mixSignals, toScale,
   type ScoreArtist, type ScoreGig, type ScoreRelease, type ScoringContext, type Signals,
 } from "./axis-scores";
 import type { Artist } from "./types";
@@ -7,15 +7,15 @@ import type { Artist } from "./types";
 // Scene Authority: does the underground respect you? The spec computes it from a graph.
 //
 //   company   who you share bills with more than chance would predict, and their authority
+//   b2bs      the authority of the artists you play back to back with
 //   labels    who else is on the labels you release on, and whether you run one
 //   years     how long you've been playing, up to 15
 //   rooms     the credibility of the clubs you play
 //
-// The spec also asks for B2B partners and editorial picks. B2Bs are only known for a few artists,
-// so they count as bills shared, and nothing collected covers editorial picks. A hand score fills
-// that gap, worth half for the artists who have one. It is also what the graph starts from.
+// The spec also asks for editorial picks, which nothing collected covers. A hand score fills that
+// gap, worth half for the artists who have one. It is also what the graph starts from.
 
-const WEIGHTS = { company: 0.45, labels: 0.15, years: 0.25, rooms: 0.15 };
+const WEIGHTS = { company: 0.35, b2bs: 0.2, labels: 0.1, years: 0.25, rooms: 0.1 };
 const HAND_SHARE = 0.5;
 /**
  * How well the formula predicts a hand score (their correlation, about 0.7). Without a hand score
@@ -28,7 +28,7 @@ const CEILING = 98;
 
 export interface AuthorityArtist {
   slug: string;
-  artist: Pick<ScoreArtist, "name"> & Pick<Artist, "label" | "labels">;
+  artist: Pick<ScoreArtist, "name" | "b2bs"> & Pick<Artist, "label" | "labels">;
   gigs: ScoreGig[];
   releases: Pick<ScoreRelease, "label">[];
   ownsLabel: boolean;
@@ -38,6 +38,9 @@ export interface AuthorityArtist {
   reference: boolean;
 }
 
+/** Weighted average that starts from a typical value counting as much as `start` entries. */
+const weigh = (xs: { score: number; weight: number }[], typical: number, start: number) =>
+  (xs.reduce((s, x) => s + x.score * x.weight, 0) + typical * start) / (xs.reduce((s, x) => s + x.weight, 0) + start);
 const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
 
 /** "Drumcode Records" and "Drumcode" are one label. */
@@ -96,6 +99,12 @@ export function sceneAuthority(
   const typical = mean(artists.flatMap((a) => (a.reference ? a.hand! : [])));
   const ties = findTies(artists, today);
 
+  const slugs = new Map(artists.map((a) => [fold(a.artist.name), a.slug]));
+  const sets = new Map(artists.map((a) => [a.slug, a.artist.b2bs.flatMap((p) => {
+    const slug = slugs.get(fold(p.name));
+    return slug ? [[slug, fadeYear(p.sets[0].year, today, HALF_LIFE.connectivity)] as const] : [];
+  })]));
+
   const labelsOf = new Map(artists.map((a) => [a.slug, new Set(
     [a.artist.label, ...(a.artist.labels ?? []), ...a.releases.map((r) => r.label)].flatMap((l) => (l ? [labelKey(l)] : [])))]));
   const roster = new Map<string, string[]>();
@@ -115,7 +124,7 @@ export function sceneAuthority(
     });
     return [a.slug, {
       years: (Math.min(1, span / FULL_CAREER) * busy) / span,
-      rooms: (rooms.reduce((s, r) => s + r.score * r.weight, 0) + 60 * 3) / (rooms.reduce((s, r) => s + r.weight, 0) + 3),
+      rooms: weigh(rooms, 60, 3),
     }];
   }));
 
@@ -130,6 +139,8 @@ export function sceneAuthority(
     return {
       ...own,
       company: companyOf(a.slug, ties, authority, typical),
+      // Starts from a typical partner, so one famous friend doesn't decide it.
+      b2bs: weigh([...(sets.get(a.slug) ?? [])].flatMap(([s, w]) => (authority.has(s) ? [{ score: authority.get(s)!, weight: w }] : [])), typical, 1),
       labels: (shared.reduce((x, y) => x + y, 0) + 2 * typical) / (shared.length + 2) + (a.ownsLabel ? 2 : 0),
     };
   };

@@ -10,12 +10,12 @@ function Name({ name, slug }: { name: string; slug: string | null }) {
 }
 
 export function Network({ profile, name }: { profile: Profile; name: string }) {
-  const { coArtists, collabs, partners } = profile;
+  const { coArtists, b2bs, collabs, partners } = profile;
   const max = Math.max(1, ...coArtists.map((a) => a.shared));
-  if (!coArtists.length && !collabs.length) {
+  if (!coArtists.length && !b2bs.length && !collabs.length) {
     return (
       <Empty title="No connections yet">
-        This is built from shared lineups and release credits. We don’t have either for {name} yet.
+        This is built from shared lineups, back-to-back sets and release credits. We don’t have any for {name} yet.
       </Empty>
     );
   }
@@ -47,9 +47,36 @@ export function Network({ profile, name }: { profile: Profile; name: string }) {
           </ol>
         </section>
       )}
+      {b2bs.length > 0 && (
+        <section>
+          <Heading className="mb-2">Back-to-back sets</Heading>
+          <p className="mb-4 max-w-3xl font-mono text-[11px] leading-relaxed text-muted">
+            From festival lineups and press, each linked to its source. Some were only announced, and there will be sets we missed.
+          </p>
+          <ul className="grid gap-3 sm:grid-cols-2">
+            {b2bs.map((p) => (
+              <li key={p.name} className={`${CARD} p-4`}>
+                <div className="text-sm font-bold"><Name {...p} /></div>
+                <ul className="mt-1 font-mono text-[11px] leading-relaxed text-muted">
+                  {p.sets.map((s) => {
+                    const text = [s.event, s.year].filter(Boolean).join(", ") || "Date and place unknown";
+                    return (
+                      <li key={`${s.event}-${s.year}`}>
+                        {s.url
+                          ? <a href={s.url} target="_blank" rel="noopener noreferrer" className="inline-block py-1 underline decoration-border underline-offset-4 hover:text-text">{text}</a>
+                          : text}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       {collabs.length > 0 && (
         <section>
-          <Heading>B2Bs and collabs</Heading>
+          <Heading>Release collabs</Heading>
           <ul className="grid gap-3 sm:grid-cols-2">
             {collabs.map((c) => (
               <li key={`${c.who}-${c.what}`} className={`${CARD} p-4`}>

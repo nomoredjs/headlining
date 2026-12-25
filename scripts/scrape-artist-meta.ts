@@ -2,6 +2,7 @@
 // birth date, labels, genres, Grammy and ARIA record, Instagram handle.
 // Streaming numbers come from scrape-streaming.ts.
 //   npx tsx --env-file=.env.local scripts/scrape-artist-meta.ts dom-dolla | --all  [--dry-run]
+import instagram from "../data/seed/instagram.json";
 import { foldName } from "./lib/artist-directory";
 import { getSupabase, getTargets, selectAll, type ScriptArtist } from "./lib/supabase";
 import {
@@ -78,8 +79,10 @@ async function scrape(artist: ScriptArtist, now: Current, vocabulary: Map<string
   const awardsPage = page && await findSubArticle(page, artist.name, "awards");
   const awards = page ? [...parseAwards(page.$), ...(awardsPage ? parseAwards(awardsPage.$) : [])] : [];
   const genres = mergeGenres(now.genres ?? [], identity?.genres ?? [], vocabulary);
-  // Wikidata sometimes lists the account of an earlier alias.
-  const handle = facts?.instagram;
+  // Counts in data/seed/instagram.json are newer than Wikidata's, which also sometimes lists the
+  // account of an earlier alias.
+  const kept = instagram.accounts.find((a) => a.artist === artist.slug);
+  const handle = kept ? undefined : facts?.instagram;
   const oldAlias = !!handle && !!identity?.aliases.some((a) => foldName(a) === foldName(handle));
 
   const found = {
@@ -92,8 +95,8 @@ async function scrape(artist: ScriptArtist, now: Current, vocabulary: Map<string
     genres: genres.length > (now.genres?.length ?? 0) ? genres : null,
     grammy: page ? summarizeAwards(page.$, awards, "grammy") : null,
     aria: page ? summarizeAwards(page.$, awards, "aria") : null,
-    instagram: oldAlias ? null : handle ?? null,
-    instagram_followers: oldAlias ? null : facts?.instagramFollowers ?? null,
+    instagram: kept?.handle ?? (oldAlias ? null : handle ?? null),
+    instagram_followers: kept?.followers ?? (oldAlias ? null : facts?.instagramFollowers ?? null),
   };
   const changes = Object.fromEntries(Object.entries(found).filter(([, v]) => v !== null));
   console.log(`${artist.name}: ${Object.keys(changes).length ? JSON.stringify(changes) : "nothing found"}`);
